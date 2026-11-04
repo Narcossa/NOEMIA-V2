@@ -15,11 +15,18 @@ if ! command -v caddy >/dev/null; then
   apt-get update && apt-get install -y caddy
 fi
 
+echo "› Claude Code (cerveau « forfait » : chacun y relie son abonnement Claude depuis son profil)"
+npm install -g @anthropic-ai/claude-code@latest --no-audit --no-fund
+claude --version
+
 echo "› Utilisateur et dossiers"
 id noemia >/dev/null 2>&1 || useradd --system --home /var/lib/noemia --shell /usr/sbin/nologin noemia
 mkdir -p /var/lib/noemia /opt/noemia
 chown noemia:noemia /var/lib/noemia
 rsync -a --delete --exclude node_modules --exclude .env --exclude data "$REPO_DIR/server/" /opt/noemia/server/
+# Appli web pour les PC Windows (servie sur /app/) et le moteur de l'avatar qu'elle partage avec l'iPhone
+rsync -a --delete "$REPO_DIR/web/" /opt/noemia/web/
+rsync -a --delete --exclude node_modules "$REPO_DIR/avatar/" /opt/noemia/avatar/
 cd /opt/noemia/server && npm ci --omit=dev --no-audit --no-fund
 
 if [ ! -f /opt/noemia/server/.env ]; then

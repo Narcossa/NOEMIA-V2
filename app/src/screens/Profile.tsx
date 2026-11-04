@@ -1,6 +1,7 @@
-// Profil : comptes Google, voix, notifications, heures de silence, historique, déconnexion.
+// Profil : comptes Google, voix, notifications, forfait Claude, heures de silence, historique, déconnexion.
 import { useEffect, useState } from "react";
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, linkGoogleAccount, type Me, type Settings } from "../api";
 import { frenchVoices, say, type VoiceInfo } from "../voice";
@@ -20,6 +21,10 @@ export function Profile({ visible, onClose, onSignedOut, c }: Props) {
   const [history, setHistory] = useState<{ role: string; text: string; at: string }[] | null>(null);
   const [error, setError] = useState("");
   const [perms, setPerms] = useState<Permissions | null>(null);
+  const [claudeToken, setClaudeToken] = useState("");
+  const [claudeModel, setClaudeModel] = useState<"sonnet" | "opus">("sonnet");
+  const [linking, setLinking] = useState(false);
+  const [mcpUrl, setMcpUrl] = useState("");
 
   const load = async () => {
     try {
@@ -31,7 +36,7 @@ export function Profile({ visible, onClose, onSignedOut, c }: Props) {
       setError("");
     } catch (e: any) { setError(e.message); }
   };
-  useEffect(() => { if (visible) { load(); setHistory(null); } }, [visible]);
+  useEffect(() => { if (visible) { load(); setHistory(null); setMcpUrl(""); } }, [visible]);
 
   const update = (patch: Settings) => setSettings(s => ({ ...s, ...patch }));
 
@@ -43,6 +48,13 @@ export function Profile({ visible, onClose, onSignedOut, c }: Props) {
   const addAccount = async () => {
     try { const email = await linkGoogleAccount(); if (email) await load(); }
     catch (e: any) { Alert.alert("Ajout impossible", e.message); }
+  };
+
+  const linkForfait = async () => {
+    setLinking(true);
+    try { await api.connectForfait(claudeToken.trim(), claudeModel); setClaudeToken(""); await load(); }
+    catch (e: any) { Alert.alert("Forfait non relié", e.message); }
+    setLinking(false);
   };
 
   const T = (p: { children: React.ReactNode; muted?: boolean }) =>
@@ -98,6 +110,36 @@ export function Profile({ visible, onClose, onSignedOut, c }: Props) {
           })}
           <Text style={[st.note, { color: c.muted }]}>Pour une voix plus naturelle : Réglages › Accessibilité › Contenu énoncé › Voix › Français, télécharge Aurélie ou Marie en version « Améliorée ».</Text>
           <Row><T>Vitesse</T><Stepper value={Math.round((settings.rate ?? 1) * 100)} min={80} max={120} step={5} fmt={v => `${v} %`} onChange={v => update({ rate: v / 100 })} /></Row>
+
+          <Group title="Forfait Claude" />
+          {me?.forfait ? (<>
+            <Text style={[st.note, { color: c.muted, marginTop: 0 }]}>NOÉMIA réfléchit avec ton abonnement Claude (modèle {me.forfait.model}), relié le {new Date(me.forfait.depuis.replace(" ", "T") + "Z").toLocaleDateString("fr-FR")}. Si le forfait est épuisé, elle bascule toute seule sur son cerveau de secours.</Text>
+            <Row onPress={() => api.disconnectForfait().then(load)}><Text style={{ color: c.danger, fontSize: 15 }}>Délier mon forfait</Text></Row>
+          </>) : (<>
+            <Text style={[st.note, { color: c.muted, marginTop: 0 }]}>Pour que NOÉMIA utilise ton abonnement Claude Pro : sur ton PC, lance « claude setup-token » dans PowerShell, connecte-toi, puis colle ici le jeton affiché (il commence par sk-ant-oat). Il est chiffré sur le serveur et ne sert qu'à toi.</Text>
+            <TextInput value={claudeToken} onChangeText={setClaudeToken} placeholder="sk-ant-oat01-…" placeholderTextColor={c.muted}
+              secureTextEntry autoCapitalize="none" autoCorrect={false} style={[st.input, { color: c.ink, borderColor: c.line }]} accessibilityLabel="Jeton Claude" />
+            <Row onPress={() => setClaudeModel(m => (m === "sonnet" ? "opus" : "sonnet"))}>
+              <T>Modèle</T><T muted>{claudeModel === "sonnet" ? "Sonnet (rapide, recommandé)" : "Opus (plus puissant, consomme plus)"}</T>
+            </Row>
+            <Row onPress={claudeToken.trim() && !linking ? linkForfait : undefined}>
+              <Text style={{ color: claudeToken.trim() ? c.halo : c.muted, fontSize: 15 }}>{linking ? "Vérification auprès de Claude…" : "Relier mon forfait"}</Text>
+            </Row>
+          </>)}
+
+          <Group title="NOÉMIA dans l'appli Claude" />
+          {mcpUrl ? (<>
+            <Text selectable style={[st.note, { color: c.ink, marginTop: 0 }]}>{mcpUrl}</Text>
+            <Row onPress={() => Clipboard.setStringAsync(mcpUrl).then(() => Alert.alert("Copié", "Dans Claude › Réglages › Connecteurs › Ajouter un connecteur personnalisé, colle cette adresse."))}>
+              <Text style={{ color: c.halo, fontSize: 15 }}>Copier l'adresse</Text>
+            </Row>
+            <Row onPress={() => api.revokeMcpKey().then(() => { setMcpUrl(""); load(); })}><Text style={{ color: c.danger, fontSize: 15 }}>Révoquer</Text></Row>
+          </>) : (
+            <Row onPress={() => api.newMcpKey().then(r => setMcpUrl(r.url)).catch(err => setError(err.message))}>
+              <Text style={{ color: c.halo, fontSize: 15 }}>{me?.mcp ? "Créer une nouvelle adresse (désactive l'ancienne)" : "Créer l'adresse du connecteur"}</Text>
+            </Row>
+          )}
+          <Text style={[st.note, { color: c.muted }]}>Avec cette adresse, l'appli Claude (iPhone, PC ou web) peut consulter ton agenda, tes emails, tes tâches et la mémoire de NOÉMIA. Garde-la secrète.</Text>
 
           <Group title="Notifications" />
           <Row><T>Briefing du matin</T><Switch value={b.enabled} onValueChange={v => update({ briefing: { ...b, enabled: v } })} /></Row>
@@ -158,5 +200,6 @@ const st = StyleSheet.create({
   note: { fontSize: 13, lineHeight: 18, marginTop: 8 },
   stepper: { flexDirection: "row", alignItems: "center", gap: 6 },
   stepBtn: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, marginTop: 10 },
   hist: { paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, gap: 2 },
 });

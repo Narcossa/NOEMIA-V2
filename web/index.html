@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="fr" data-daylight="jour">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NOÉMIA</title>
+<meta name="theme-color" content="#0B0E14">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500;600&family=Figtree:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Connexion -->
+  <section id="login" hidden>
+    <canvas class="bg" id="login-bg"></canvas>
+    <div class="login-card">
+      <img src="icon-192.png" alt="" width="96" height="96">
+      <h1>NOÉMIA</h1>
+      <p>Bonjour. Mathis m'a créée pour veiller sur votre quotidien.</p>
+      <a class="google" id="google" href="#"><b>G</b> Continuer avec Google</a>
+      <p class="err" id="login-err" role="alert"></p>
+    </div>
+  </section>
+
+  <!-- Application -->
+  <main id="app" hidden>
+    <section class="stage">
+      <canvas id="backdrop" class="bg"></canvas>
+      <canvas id="avatar" role="img" aria-label="NOÉMIA, humanoïde animé"></canvas>
+
+      <header class="top">
+        <div class="brand"><b>NOÉMIA</b></div>
+        <div class="tools">
+          <button class="icon" id="btn-image" title="Montrer une image à NOÉMIA" aria-label="Montrer une image">🖼</button>
+          <button class="icon" id="btn-profile" title="Profil" aria-label="Profil">👤</button>
+        </div>
+      </header>
+      <div class="today" id="today" aria-label="Aujourd'hui"></div>
+
+      <div class="bottom">
+        <div id="card-zone"></div>
+        <div class="subtitle" id="subtitle" aria-live="polite" hidden></div>
+        <div class="quick" id="quick"></div>
+        <div class="controls">
+          <form class="composer" id="composer">
+            <input id="text" type="text" placeholder="Écris à NOÉMIA… (ou touche le micro)" autocomplete="off" aria-label="Message à NOÉMIA">
+            <button type="submit" class="send" aria-label="Envoyer">↑</button>
+          </form>
+          <button id="mic" class="mic" data-state="repos" aria-label="Parler à NOÉMIA">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+          </button>
+        </div>
+        <p class="hint" id="hint">Touche le micro pour une conversation, ou écris ta question.</p>
+      </div>
+    </section>
+
+    <aside class="side">
+      <div class="side-head"><h2>Conversation</h2><button class="link" id="btn-reset" title="Repartir d'une conversation neuve">Nouvelle</button></div>
+      <ol class="thread" id="thread"></ol>
+    </aside>
+  </main>
+
+  <!-- Profil -->
+  <dialog id="profile">
+    <form method="dialog" class="dlg-head"><h2>Profil</h2><button class="link">Fermer</button></form>
+    <div class="dlg-body" id="profile-body"></div>
+  </dialog>
+
+  <!-- Mode réunion -->
+  <dialog id="meeting" class="full">
+    <div class="meet-head"><span class="eyebrow">MODE RÉUNION</span><span id="meet-timer">0:00</span></div>
+    <div class="meet-body" id="meet-body"></div>
+    <div class="meet-acts" id="meet-acts"></div>
+  </dialog>
+
+  <input type="file" id="file" accept="image/*,application/pdf" hidden>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

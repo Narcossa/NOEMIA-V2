@@ -11,6 +11,10 @@ import { addTasks, completeTask, dueToday } from "./tools/tasks.ts";
 import { forecast } from "./tools/meteo.ts";
 import { listEvents } from "./tools/calendar.ts";
 import { search } from "./tools/gmail.ts";
+import { registerMcp, newPersonalKey, revokePersonalKey, hasPersonalKey } from "./mcp.ts";
+import { connectForfait, disconnectForfait, forfaitOf, resetForfaitSession, ClaudeEngineError } from "./claude.ts";
+import { readFile } from "node:fs/promises";
+import { resolve as resolvePath, extname, join as joinPath } from "node:path";
 
 const app = Fastify({ logger: { level: "info" }, trustProxy: true, bodyLimit: 20 * 1024 * 1024 });
 
@@ -33,7 +37,7 @@ app.addHook("preHandler", async (req, reply) => {
 const uid = (req: FastifyRequest) => (req as any).userId as number;
 
 // --- Connexion Google ------------------------------------------------------
-const SAFE_REDIRECT = /^noemia:\/\//;
+const SAFE_REDIRECT = new RegExp(`^(noemia://|${config.publicUrl.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/app/)`);
 
 app.get("/auth/google/start", async (req, reply) => {
   const q = req.query as { redirect?: string; link?: string; hint?: string };
@@ -51,7 +55,9 @@ app.get("/auth/google/callback", async (req, reply) => {
   const q = req.query as { code?: string; state?: string; error?: string };
   const st = q.state ? verify<{ redirect: string; linkUser?: number }>(q.state) : null;
   if (!st) return reply.code(400).send("Lien de connexion expiré, recommence depuis l'appli.");
-  const back = (params: Record<string, string>) => reply.redirect(`${st.redirect}?${new URLSearchParams(params)}`);
+  // Appli web : le jeton passe après « # » pour ne jamais apparaître dans les journaux du serveur
+  const sep = st.redirect.startsWith("noemia://") ? "?" : "#";
+  const back = (params: Record<string, string>) => reply.redirect(`${st.redirect}${sep}${new URLSearchParams(params)}`);
   if (q.error || !q.code) return back({ error: q.error ?? "annule" });
 
   const { tokens, sub, email, name } = await exchangeCode(q.code);
@@ -106,8 +112,47 @@ app.get("/api/me", async req => {
   const id = uid(req);
   const user = one("SELECT name FROM users WHERE id = ?", id)!;
   const settings = JSON.parse(one("SELECT json FROM settings WHERE user_id = ?", id)?.json ?? "{}");
-  return { name: user.name, accounts: accountsOf(id), settings };
+  return { name: user.name, accounts: accountsOf(id), settings, forfait: forfaitOf(id), mcp: hasPersonalKey(id) };
 });
+
+// --- Forfait Claude : NOÉMIA réfléchit avec l'abonnement Claude de la personne -------
+app.put("/api/forfait", async (req, reply) => {
+  const { token, model } = req.body as { token: string; model?: string };
+  try {
+    await connectForfait(uid(req), String(token ?? ""), model === "opus" ? "opus" : "sonnet");
+    return { ok: true, forfait: forfaitOf(uid(req)) };
+  } catch (e) {
+    if (e instanceof ClaudeEngineError) return reply.code(400).send({ error: e.message });
+    throw e;
+  }
+});
+app.delete("/api/forfait", async req => { disconnectForfait(uid(req)); return { ok: true }; });
+
+// --- Clé MCP personnelle : brancher NOÉMIA à l'appli Claude (connecteur personnalisé) -----
+app.post("/api/mcp-key", async req => ({ url: newPersonalKey(uid(req)) }));
+app.delete("/api/mcp-key", async req => { revokePersonalKey(uid(req)); return { ok: true }; });
+registerMcp(app);
+
+// --- Appli web pour Windows (installable depuis Edge) ---------------------------------
+const WEB_ROOT = resolvePath(process.env.WEB_DIR ?? "../web");
+const AVATAR_ROOT = resolvePath(process.env.AVATAR_DIR ?? "../avatar");
+const TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+  ".webmanifest": "application/manifest+json", ".json": "application/json", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml",
+};
+async function sendFile(reply: any, root: string, rel: string) {
+  const file = resolvePath(joinPath(root, rel));
+  if (!file.startsWith(root)) return reply.code(403).send("Interdit");
+  try {
+    const body = await readFile(file);
+    const type = TYPES[extname(file)] ?? "application/octet-stream";
+    return reply.type(type).header("cache-control", rel.endsWith(".html") || rel.endsWith("sw.js") ? "no-cache" : "public, max-age=3600").send(body);
+  } catch { return reply.code(404).send("Introuvable"); }
+}
+app.get("/app", async (_req, reply) => reply.redirect("/app/"));
+app.get("/app/", async (_req, reply) => sendFile(reply, WEB_ROOT, "index.html"));
+app.get("/app/avatar/*", async (req, reply) => sendFile(reply, AVATAR_ROOT, (req.params as any)["*"]));
+app.get("/app/*", async (req, reply) => sendFile(reply, WEB_ROOT, (req.params as any)["*"]));
 
 app.post("/api/chat", async req => {
   const { text, tz, channel, image, document } = req.body as { text: string; tz?: string; channel?: string; image?: ImageInput; document?: DocumentInput };
@@ -241,7 +286,7 @@ app.post("/api/briefing/stream", async (req, reply) => {
   return streamTurn(req, reply, kind === "soir" ? BILAN : BRIEFING, tz || config.defaultTimezone, device);
 });
 
-app.post("/api/reset", async req => { resetConversation(uid(req)); return { ok: true }; });
+app.post("/api/reset", async req => { resetConversation(uid(req)); resetForfaitSession(uid(req)); return { ok: true }; });
 
 app.get("/api/history", async req => {
   const limit = Math.min(Number((req.query as any).limit ?? 100), 500);

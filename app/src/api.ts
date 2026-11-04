@@ -41,7 +41,8 @@ export type Settings = {
   voice?: string;
   rate?: number;
 };
-export type Me = { name: string; accounts: Account[]; settings: Settings };
+export type Forfait = { model: string; depuis: string };
+export type Me = { name: string; accounts: Account[]; settings: Settings; forfait?: Forfait | null; mcp?: boolean };
 
 export const getToken = () => SecureStore.getItemAsync(TOKEN_KEY);
 export const clearToken = async () => { Native.clearSession(); await SecureStore.deleteItemAsync(TOKEN_KEY); };
@@ -86,6 +87,12 @@ export const api = {
   meeting: (transcript: string, minutes: number) =>
     call<Meeting>("/api/meeting", { method: "POST", body: JSON.stringify({ transcript, minutes }) }),
   urgent: () => call<{ id: string; de: string; sujet: string }[]>(`/api/urgent?tz=${encodeURIComponent(timezone())}`),
+  // Forfait Claude : NOÉMIA réfléchit avec l'abonnement Claude de la personne
+  connectForfait: (token: string, model: "sonnet" | "opus") => call("/api/forfait", { method: "PUT", body: JSON.stringify({ token, model }) }),
+  disconnectForfait: () => call("/api/forfait", { method: "DELETE" }),
+  // Adresse de connecteur pour brancher NOÉMIA dans l'appli Claude
+  newMcpKey: () => call<{ url: string }>("/api/mcp-key", { method: "POST", body: "{}" }),
+  revokeMcpKey: () => call("/api/mcp-key", { method: "DELETE" }),
   logout: async () => { await call("/api/logout", { method: "POST", body: "{}" }).catch(() => {}); await clearToken(); },
 };
 

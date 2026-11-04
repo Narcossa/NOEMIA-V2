@@ -5,22 +5,14 @@ import Anthropic from "@anthropic-ai/sdk";
 import { config } from "./config.ts";
 import { one, run } from "./db.ts";
 import { accountsOf } from "./google.ts";
-import { calendarTools } from "./tools/calendar.ts";
-import { taskTools } from "./tools/tasks.ts";
-import { gmailTools } from "./tools/gmail.ts";
-import { contactTools } from "./tools/contacts.ts";
-import { memoryTools, recentMemories } from "./tools/memory.ts";
-import { phoneTools } from "./tools/phone.ts";
-import { pendingTools } from "./tools/pending.ts";
-import { iosTools } from "./tools/ios.ts";
-import { meteoTools } from "./tools/meteo.ts";
-import type { Card, Ctx, PhoneAction, Tool } from "./tools/types.ts";
+import { recentMemories } from "./tools/memory.ts";
+import { DEFS, runTool } from "./tools/registry.ts";
+import { claudeTurn, ClaudeEngineError } from "./claude.ts";
+import type { Card, Ctx, PhoneAction } from "./tools/types.ts";
 
 const client = new Anthropic();
 
-const TOOLS: Tool[] = [...calendarTools, ...taskTools, ...gmailTools, ...contactTools, ...memoryTools, ...phoneTools, ...iosTools, ...meteoTools, ...pendingTools];
-const BY_NAME = new Map(TOOLS.map(t => [t.def.name, t]));
-const DEFS = TOOLS.map(t => t.def);
+
 
 export const EMOTIONS = ["neutre", "sourire", "joie", "amusee", "concentration", "inquietude", "surprise"] as const;
 
@@ -168,6 +160,29 @@ export async function turn(userId: number, text: string, tz: string, emit: (e: T
     emit(e);
   });
 
+  // Cerveau « forfait » (Claude Code sur l'abonnement de la personne), sauf pour les photos et PDF
+  if (!image && !document) {
+    try {
+      const used = await claudeTurn(ctx, body, `${PERSONA}\n\n${profileBlock(userId)}`, d => filter.push(d), emit);
+      if (used) {
+        emotion = filter.end();
+        const clean = spoken.replace(/\s+/g, " ").trim() || "C'est fait.";
+        if (!spoken.trim()) emit({ type: "text", text: clean });
+        run("INSERT INTO log (user_id, role, text) VALUES (?, 'noemia', ?)", userId, clean);
+        return { reply: clean, emotion: emotion ?? "neutre", cards: ctx.cards, phone: ctx.phone };
+      }
+    } catch (e) {
+      if (!(e instanceof ClaudeEngineError)) throw e;
+      // Limite du forfait atteinte, jeton expiré… : on bascule sur l'autre cerveau
+      if (spoken.trim()) {
+        filter.end();
+        run("INSERT INTO log (user_id, role, text) VALUES (?, 'noemia', ?)", userId, spoken.trim());
+        return { reply: spoken.trim(), emotion: "neutre", cards: ctx.cards, phone: ctx.phone };
+      }
+      run("INSERT INTO log (user_id, role, text) VALUES (?, 'action', ?)", userId, `Forfait Claude indisponible (${e.message.slice(0, 120)}) : réponse avec le cerveau de secours.`);
+    }
+  }
+
   for (let step = 0; step < 10; step++) {
     const stream = client.messages.stream({
       model: config.anthropicModel,
@@ -193,15 +208,8 @@ export async function turn(userId: number, text: string, tz: string, emit: (e: T
     const results: Anthropic.ToolResultBlockParam[] = [];
     for (const u of uses) {
       emit({ type: "status", tool: u.name });
-      const t = BY_NAME.get(u.name);
-      try {
-        if (!t) throw new Error(`Outil inconnu : ${u.name}`);
-        const out = await t.run(ctx, u.input);
-        results.push({ type: "tool_result", tool_use_id: u.id, content: JSON.stringify(out ?? { ok: true }) });
-      } catch (err: any) {
-        const msg = err?.response?.data?.error?.message ?? err?.message ?? String(err);
-        results.push({ type: "tool_result", tool_use_id: u.id, is_error: true, content: msg.slice(0, 500) });
-      }
+      const r = await runTool(ctx, u.name, u.input);
+      results.push({ type: "tool_result", tool_use_id: u.id, content: r.text, ...(r.isError ? { is_error: true } : {}) });
     }
     messages.push({ role: "user", content: results });
   }
