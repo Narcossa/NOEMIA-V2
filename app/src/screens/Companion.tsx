@@ -67,11 +67,12 @@ export function Companion({ greeting, onSignedOut }: Props) {
   };
 
   // Voix : file de phrases, lèvres synchronisées
+  const neuralVoices = useRef(false);   // voix neuronale disponible sur le serveur
   const speaker = useRef(new Speaker({
     onStart: () => setPhase("parole"),
     onSentence: text => setSubtitle({ who: "noemia", text }),
     onWord: word => send({ type: "word", word, rate: speaker.current.rate }),
-    onEstimate: text => send({ type: "speak", text, rate: speaker.current.rate }),
+    onEstimate: (text, duration) => send({ type: "speak", text, rate: speaker.current.rate, duration }),
   }));
 
   // Oreille : écoute continue, fin de phrase détectée au silence
@@ -113,7 +114,7 @@ export function Companion({ greeting, onSignedOut }: Props) {
     setPhase("reflexion");
     send({ type: "emotion", name: "concentration" });
     const sp = speaker.current;
-    sp.voice = settings.current.voice; sp.rate = settings.current.rate ?? 1;
+    sp.voice = settings.current.voice; sp.rate = settings.current.rate ?? 1; sp.neural = neuralVoices.current && settings.current.voixNeurale !== "off";
     sp.muted = !!opts.muted;
     sp.begin();
     let saidSomething = false;
@@ -270,7 +271,7 @@ export function Companion({ greeting, onSignedOut }: Props) {
   const sayLocal = useCallback(async (text: string, emotion = "sourire") => {
     send({ type: "emotion", name: emotion });
     const sp = speaker.current;
-    sp.voice = settings.current.voice; sp.rate = settings.current.rate ?? 1;
+    sp.voice = settings.current.voice; sp.rate = settings.current.rate ?? 1; sp.neural = neuralVoices.current && settings.current.voixNeurale !== "off";
     await sp.sayNow(text);
     send({ type: "silence" });
     setPhase("repos");
@@ -282,6 +283,7 @@ export function Companion({ greeting, onSignedOut }: Props) {
       try {
         const me = await api.me();
         settings.current = me.settings ?? {};
+        neuralVoices.current = (me.voix?.length ?? 0) > 0;
         await askNotificationPermission();
         await reschedule(me.settings);
         await registerBackground();

@@ -98,6 +98,18 @@ export function Profile({ visible, onClose, onSignedOut, c }: Props) {
           <Text style={[st.note, { color: c.muted }]}>Agenda, tâches, emails et contacts de chaque compte sont accessibles à NOÉMIA.</Text>
 
           <Group title="Voix" />
+          {me?.voix?.length ? (<>
+            {[...me.voix, { id: "off", label: "Voix de l'iPhone (hors ligne)" }].map(v => {
+              const selected = (settings.voixNeurale ?? me.voix![0].id) === v.id;
+              return (
+                <Row key={v.id} onPress={() => update({ voixNeurale: v.id })}>
+                  <View style={{ flex: 1 }}><T>{v.label}</T>{v.id !== "off" ? <T muted>Voix neuronale · la même sur l'iPhone et les PC</T> : null}</View>
+                  {selected ? <Text style={{ color: c.halo, fontWeight: "700" }}>✓</Text> : null}
+                </Row>
+              );
+            })}
+            <Text style={[st.note, { color: c.muted }]}>{settings.voixNeurale === "off" ? "Choisis ci-dessous la voix de l'iPhone." : "La voix de l'iPhone ci-dessous ne sert qu'en secours, sans connexion."}</Text>
+          </>) : null}
           {voices.length === 0 ? <Text style={[st.note, { color: c.muted }]}>Aucune voix française trouvée.</Text> : null}
           {voices.slice(0, 8).map(v => {
             const selected = (settings.voice ?? voices[0]?.identifier) === v.identifier;
@@ -113,7 +125,7 @@ export function Profile({ visible, onClose, onSignedOut, c }: Props) {
 
           <Group title="Forfait Claude" />
           {me?.forfait ? (<>
-            <Text style={[st.note, { color: c.muted, marginTop: 0 }]}>NOÉMIA réfléchit avec ton abonnement Claude (modèle {me.forfait.model}), relié le {new Date(me.forfait.depuis.replace(" ", "T") + "Z").toLocaleDateString("fr-FR")}. Si le forfait est épuisé, elle bascule toute seule sur son cerveau de secours.</Text>
+            <Text style={[st.note, { color: c.muted, marginTop: 0 }]}>NOÉMIA réfléchit avec ton abonnement Claude (modèle {me.forfait.model}{me.forfait.connecteurs ? ", avec tes connecteurs claude.ai" : ""}), relié le {new Date(me.forfait.depuis.replace(" ", "T") + "Z").toLocaleDateString("fr-FR")}. Si le forfait est épuisé, elle bascule toute seule sur son cerveau de secours.</Text>
             <Row onPress={() => api.disconnectForfait().then(load)}><Text style={{ color: c.danger, fontSize: 15 }}>Délier mon forfait</Text></Row>
           </>) : (<>
             <Text style={[st.note, { color: c.muted, marginTop: 0 }]}>Pour que NOÉMIA utilise ton abonnement Claude Pro : sur ton PC, lance « claude setup-token » dans PowerShell, connecte-toi, puis colle ici le jeton affiché (il commence par sk-ant-oat). Il est chiffré sur le serveur et ne sert qu'à toi.</Text>

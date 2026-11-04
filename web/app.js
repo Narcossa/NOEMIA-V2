@@ -108,9 +108,12 @@ function frenchVoices() {
 }
 const currentVoice = () => frenchVoices().find(v => v.name === settings.voix) || frenchVoices()[0];
 
+// Voix neuronale du serveur (Azure) si elle est configurée, sinon voix d'Edge.
+// Les phrases sont préparées dès qu'elles arrivent et lues dans l'ordre, sans blanc.
+let neural = false;
 class Speaker {
-  constructor() { this.buf = ""; this.pending = 0; this.closed = true; this.gen = 0; this.waiters = []; this.muted = false; }
-  begin() { this.gen++; this.buf = ""; this.pending = 0; this.closed = false; this.started = false; }
+  constructor() { this.buf = ""; this.pending = 0; this.closed = true; this.gen = 0; this.waiters = []; this.muted = false; this.chain = Promise.resolve(); this.audio = null; }
+  begin() { this.gen++; this.buf = ""; this.pending = 0; this.closed = false; this.started = false; this.chain = Promise.resolve(); }
   push(delta) {
     this.buf += delta;
     for (;;) {
@@ -118,6 +121,7 @@ class Speaker {
       const comma = !this.started && this.buf.length > 70 ? this.buf.indexOf(", ", 40) : -1;
       if (m) { this.say(this.buf.slice(0, m.index + 1)); this.buf = this.buf.slice(m.index + m[0].length); continue; }
       if (comma > 0) { this.say(this.buf.slice(0, comma + 1)); this.buf = this.buf.slice(comma + 2); continue; }
+      if (this.buf.length > 220) { const sp = this.buf.lastIndexOf(" ", 200); this.say(this.buf.slice(0, sp)); this.buf = this.buf.slice(sp + 1); continue; }
       break;
     }
   }
@@ -125,42 +129,73 @@ class Speaker {
   whenIdle() { return !this.pending && this.closed ? Promise.resolve() : new Promise(r => this.waiters.push(r)); }
   idle() { const w = this.waiters; this.waiters = []; w.forEach(f => f()); }
   sayNow(text) { this.begin(); this.push(text); this.end(); return this.whenIdle(); }
-  stop() { this.gen++; this.buf = ""; this.pending = 0; this.closed = true; speechSynthesis.cancel(); life.closeMouth(); this.idle(); }
+  stop() {
+    this.gen++; this.buf = ""; this.pending = 0; this.closed = true;
+    this.audio?.pause(); this.audio = null; speechSynthesis.cancel(); life.closeMouth(); this.idle();
+  }
   say(raw) {
     const text = raw.replace(/\s+/g, " ").trim();
     if (!/[\p{L}\p{N}]/u.test(text)) return;
     if (!this.started) { this.started = true; setPhase("parole"); }
     if (this.muted) { showSub(text); return; }
-    const gen = this.gen, rate = settings.vitesse || 1;
+    const gen = this.gen;
     this.pending++;
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "fr-FR"; u.voice = currentVoice() || null; u.rate = rate;
-    let gotWord = false, timer;
-    u.onstart = () => {
+    // Préparation immédiate de l'audio, lecture à son tour
+    const audioP = neural
+      ? api("/api/tts", { method: "POST", body: JSON.stringify({ text }) }).then(r => {
+          const a = new Audio(r.url); a.preload = "auto";
+          return new Promise((ok, ko) => { a.onloadedmetadata = () => ok(a); a.onerror = ko; });
+        }).catch(() => null)
+      : Promise.resolve(null);
+    this.chain = this.chain.then(async () => {
+      if (gen !== this.gen) return;
+      const a = await audioP;
       if (gen !== this.gen) return;
       showSub(text);
-      timer = setTimeout(() => { if (!gotWord) scheduleSentence(text, rate); }, 300);
-    };
-    u.onboundary = e => {
-      if (gen !== this.gen || (e.name && e.name !== "word")) return;
-      const w = text.slice(e.charIndex).match(/^[\p{L}'’-]+/u)?.[0];
-      if (!w) return;
-      gotWord = true;
-      const d = estimateDuration(w, rate);
-      life.queueMouth([...scheduleWord(w, life.t, d), { t: life.t + d, jaw: 0.05, w: 0 }]);
-    };
-    const done = () => { clearTimeout(timer); if (gen !== this.gen) return; this.pending = Math.max(0, this.pending - 1); if (!this.pending && this.closed) { life.closeMouth(); this.idle(); } };
-    u.onend = done; u.onerror = done;
-    speechSynthesis.speak(u);
+      if (a) await this.playAudio(a, text, gen); else await this.speakLocal(text, gen);
+    }).finally(() => {
+      if (gen !== this.gen) return;
+      this.pending = Math.max(0, this.pending - 1);
+      if (!this.pending && this.closed) { life.closeMouth(); this.idle(); }
+    });
+  }
+  playAudio(a, text, gen) {
+    return new Promise(done => {
+      this.audio = a;
+      a.onended = a.onerror = a.onpause = () => done();
+      a.play().then(() => { if (gen === this.gen) scheduleSentence(text, 1, a.duration); }).catch(() => this.speakLocal(text, gen).then(done));
+    });
+  }
+  speakLocal(text, gen) {
+    return new Promise(done => {
+      const rate = settings.vitesse || 1;
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "fr-FR"; u.voice = currentVoice() || null; u.rate = rate;
+      let gotWord = false, timer;
+      u.onstart = () => { timer = setTimeout(() => { if (!gotWord && gen === this.gen) scheduleSentence(text, rate); }, 300); };
+      u.onboundary = e => {
+        if (gen !== this.gen || (e.name && e.name !== "word")) return;
+        const w = text.slice(e.charIndex).match(/^[\p{L}'’-]+/u)?.[0];
+        if (!w) return;
+        gotWord = true;
+        const d = estimateDuration(w, rate);
+        life.queueMouth([...scheduleWord(w, life.t, d), { t: life.t + d, jaw: 0.05, w: 0 }]);
+      };
+      u.onend = u.onerror = () => { clearTimeout(timer); done(); };
+      speechSynthesis.speak(u);
+    });
   }
 }
-function scheduleSentence(text, rate) {
-  let t = life.t; const keys = [];
+// Lèvres estimées d'après le texte ; avec l'audio neuronal, étirées sur sa durée réelle
+function scheduleSentence(text, rate, duration) {
+  let t = 0; const keys = [];
   for (const m of text.matchAll(/[\p{L}'’-]+|[.,;:!?…]/gu)) {
-    if (/^[.,;:!?…]$/.test(m[0])) { keys.push({ t, jaw: 0, w: 0 }); t += 0.25; continue; }
+    if (/^[.,;:!?…]$/.test(m[0])) { keys.push({ t, jaw: 0, w: 0 }); t += /[,;:]/.test(m[0]) ? 0.18 : 0.3; continue; }
     const d = estimateDuration(m[0], rate); keys.push(...scheduleWord(m[0], t, d)); t += d + 0.04;
   }
-  keys.push({ t, jaw: 0, w: 0 }); life.queueMouth(keys);
+  keys.push({ t, jaw: 0, w: 0 });
+  const k = duration && isFinite(duration) && t > 0 ? (duration * 0.97) / t : 1;
+  life.queueMouth(keys.map(x => ({ ...x, t: life.t + x.t * k })));
 }
 const speaker = new Speaker();
 
@@ -497,17 +532,32 @@ async function openProfile() {
   for (const a of me.accounts) body.append(el("div", { className: "line" }, el("span", { textContent: a.email }), el("span", { className: "note", textContent: a.label + (a.is_primary ? " · principal" : "") })));
 
   group("Voix");
+  neural = me.voix.length > 0 && me.settings.voixNeurale !== "off";
+  if (me.voix.length) {
+    const nsel = el("select", { "aria-label": "Voix neuronale" });
+    const cur = me.settings.voixNeurale ?? me.voix[0].id;
+    for (const v of me.voix) nsel.append(el("option", { value: v.id, textContent: v.label, selected: v.id === cur }));
+    nsel.append(el("option", { value: "off", textContent: "Voix de Windows (hors ligne)", selected: cur === "off" }));
+    nsel.onchange = async () => {
+      await api("/api/settings", { method: "PATCH", body: JSON.stringify({ voixNeurale: nsel.value }) });
+      neural = nsel.value !== "off"; edgeBox.hidden = neural;
+      speaker.sayNow("Voici ma voix. Elle te plaît ?").then(() => setPhase("repos"));
+    };
+    body.append(nsel, el("p", { className: "note", textContent: "Voix neuronale : la même sur l'iPhone et les PC, la plus naturelle." }));
+  }
+  const edgeBox = el("div", { hidden: neural });
+  body.append(edgeBox);
   const sel = el("select", { "aria-label": "Voix" });
   for (const v of frenchVoices()) sel.append(el("option", { value: v.name, textContent: v.name, selected: v.name === currentVoice()?.name }));
   sel.onchange = () => { settings.voix = sel.value; saveSettings(); speaker.sayNow("Voici ma voix. Elle te plaît ?").then(() => setPhase("repos")); };
-  body.append(sel, el("p", { className: "note", textContent: "Les voix « Natural » d'Edge (Denise, Vivienne…) sont les plus fluides." }));
+  edgeBox.append(sel, el("p", { className: "note", textContent: "Les voix « Natural » d'Edge (Denise, Vivienne…) sont les plus fluides." }));
   const vocal = el("input", { type: "checkbox", checked: settings.voixEcrit !== false, style: "width:auto" });
   vocal.onchange = () => { settings.voixEcrit = vocal.checked; saveSettings(); };
   body.append(el("label", { className: "line" }, el("span", { textContent: "Répondre à voix haute quand j'écris" }), vocal));
 
   group("Forfait Claude");
   if (me.forfait) {
-    body.append(el("p", { className: "note", textContent: `NOÉMIA réfléchit avec ton abonnement Claude (modèle ${me.forfait.model}), relié le ${me.forfait.depuis.slice(0, 10)}. Si le forfait est épuisé, elle bascule toute seule sur son cerveau de secours.` }),
+    body.append(el("p", { className: "note", textContent: `NOÉMIA réfléchit avec ton abonnement Claude (modèle ${me.forfait.model})${me.forfait.connecteurs ? ", avec tes connecteurs claude.ai" : ""}. Si le forfait est épuisé, elle bascule toute seule sur son cerveau de secours.` }),
       el("button", { className: "btn danger", textContent: "Délier mon forfait", onclick: async () => { await api("/api/forfait", { method: "DELETE" }); openProfile(); } }));
   } else {
     const tok = el("input", { type: "password", placeholder: "sk-ant-oat01-…", autocomplete: "off", "aria-label": "Jeton Claude" });
@@ -550,6 +600,7 @@ async function boot() {
   if (startAction === "reunion") openMeeting();
   try {
     const me = await api("/api/me");
+    neural = (me.voix?.length ?? 0) > 0 && me.settings?.voixNeurale !== "off";
     showSub(`Bonjour ${me.name}. Touche le micro ou écris-moi.`);
     const h = await api("/api/history?limit=30");
     for (const x of h.reverse()) thread.push({ who: x.role === "toi" ? "toi" : x.role === "action" ? "action" : "noemia", text: x.text, at: new Date(x.at.replace(" ", "T") + "Z").getTime() });

@@ -1,8 +1,11 @@
 // Cerveau « forfait » : NOÉMIA réfléchit avec Claude Code, connecté à l'abonnement Claude
-// de la personne (jeton créé par `claude setup-token`). Ses outils lui arrivent par le serveur MCP
-// de NOÉMIA ; les outils propres à Claude Code (fichiers, terminal…) sont désactivés.
+// de la personne. Deux façons de le relier :
+//  - jeton `claude setup-token` collé dans le profil : réflexion seule, outils de NOÉMIA ;
+//  - connexion claude.ai sur le VPS (deploy/claude-login.sh) : en plus, tous les connecteurs
+//    ajoutés dans claude.ai (Notion, Drive, Canva…), qu'un jeton setup-token ne charge pas.
+// Ses outils lui arrivent par le serveur MCP de NOÉMIA ; ceux de Claude Code (fichiers, terminal…) sont désactivés.
 import { spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { config } from "./config.ts";
 import { one, run } from "./db.ts";
@@ -24,21 +27,26 @@ const IDLE_RESET_MS = 45 * 60_000;
 
 export class ClaudeEngineError extends Error {}
 
+const dirOf = (userId: number) => join(config.dataDir, "claude", String(userId));
+// Connexion claude.ai complète faite sur le VPS : donne accès aux connecteurs
+const hasLogin = (userId: number) => existsSync(join(dirOf(userId), ".credentials.json"));
+
 export const forfaitOf = (userId: number) => {
   const row = one("SELECT model, added_at FROM claude_accounts WHERE user_id = ?", userId);
-  return row ? { model: String(row.model), depuis: String(row.added_at) } : null;
+  return row ? { model: String(row.model), depuis: String(row.added_at), connecteurs: hasLogin(userId) } : null;
 };
 
 function tokenOf(userId: number): string | null {
   const row = one("SELECT token FROM claude_accounts WHERE user_id = ?", userId);
-  return row ? decrypt(row.token) : null;
+  return row?.token ? decrypt(row.token) : null;
 }
 
-// Lance Claude Code et lit son flux d'événements ligne par ligne
-function runClaude(token: string, userId: number, args: string[], onLine: (o: any) => void, timeoutMs = 150_000): Promise<void> {
-  const dir = join(config.dataDir, "claude", String(userId));
+// Lance Claude Code et lit son flux d'événements ligne par ligne (token null : connexion claude.ai du dossier)
+function runClaude(token: string | null, userId: number, args: string[], onLine: (o: any) => void, timeoutMs = 150_000): Promise<void> {
+  const dir = dirOf(userId);
   mkdirSync(dir, { recursive: true });
-  const env: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: token, CLAUDE_CONFIG_DIR: dir, HOME: dir, DISABLE_AUTOUPDATER: "1" };
+  const env: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CONFIG_DIR: dir, HOME: dir, DISABLE_AUTOUPDATER: "1" };
+  if (token) env.CLAUDE_CODE_OAUTH_TOKEN = token; else delete env.CLAUDE_CODE_OAUTH_TOKEN;
   delete env.ANTHROPIC_API_KEY;            // sinon Claude Code facturerait la clé API au lieu du forfait
   delete env.ANTHROPIC_MODEL;
   return new Promise((resolve, reject) => {
@@ -74,16 +82,28 @@ export async function connectForfait(userId: number, token: string, model = "son
        ON CONFLICT(user_id) DO UPDATE SET token = excluded.token, model = excluded.model, session_id = NULL`, userId, encrypt(token.trim()), model);
 }
 
-export const disconnectForfait = (userId: number) => run("DELETE FROM claude_accounts WHERE user_id = ?", userId);
+export const disconnectForfait = (userId: number) => {
+  run("DELETE FROM claude_accounts WHERE user_id = ?", userId);
+  rmSync(join(dirOf(userId), ".credentials.json"), { force: true });
+};
+
+// Avec les connecteurs, NOÉMIA peut agir sur des services externes : jamais sans un oui explicite
+const CONNECTOR_RULES = `
+
+## Connecteurs Claude
+Tu as aussi accès aux connecteurs claude.ai de la personne (outils mcp__claude_ai_…). Tu peux les consulter librement.
+Avant toute action qui envoie, publie, partage, crée, modifie ou supprime quelque chose par un connecteur, décris l'action en une phrase et demande « Je le fais ? ». N'agis qu'après un oui explicite dans son message suivant. Ensuite, confirme en une phrase ce qui a été fait.`;
 export const resetForfaitSession = (userId: number) => run("UPDATE claude_accounts SET session_id = NULL WHERE user_id = ?", userId);
 
 type Emit = (e: { type: "text"; text: string } | { type: "status"; tool: string }) => void;
 
 // Un tour de conversation avec Claude Code. Renvoie false si l'utilisateur n'a pas de forfait relié.
 export async function claudeTurn(ctx: Ctx, prompt: string, system: string, onText: (delta: string) => void, emit: Emit): Promise<boolean> {
-  const token = tokenOf(ctx.userId);
-  if (!token) return false;
-  const row = one("SELECT model, session_id, session_at FROM claude_accounts WHERE user_id = ?", ctx.userId)!;
+  const row = one("SELECT model, session_id, session_at FROM claude_accounts WHERE user_id = ?", ctx.userId);
+  if (!row) return false;
+  const login = hasLogin(ctx.userId);
+  const token = login ? null : tokenOf(ctx.userId);
+  if (!login && !token) return false;
   const resume = row.session_id && Date.now() - Number(row.session_at ?? 0) < IDLE_RESET_MS ? String(row.session_id) : null;
 
   const key = openTurn(ctx);
@@ -93,9 +113,10 @@ export async function claudeTurn(ctx: Ctx, prompt: string, system: string, onTex
     "--output-format", "stream-json", "--verbose", "--include-partial-messages",
     "--model", String(row.model),
     "--tools", "",                                   // pas de terminal ni de fichiers
-    "--strict-mcp-config", "--mcp-config", mcp,
-    "--allowedTools", "mcp__noemia__*",
-    "--system-prompt", system,
+    "--mcp-config", mcp,
+    // Connecteurs : leurs noms d'outils varient, on autorise donc tout ce qui reste (aucun outil Claude Code n'est chargé)
+    ...(login ? ["--permission-mode", "bypassPermissions"] : ["--strict-mcp-config", "--allowedTools", "mcp__noemia__*"]),
+    "--system-prompt", login ? system + CONNECTOR_RULES : system,
     "--max-turns", "12",
     ...(resume ? ["--resume", resume] : []),
   ];
@@ -105,7 +126,7 @@ export async function claudeTurn(ctx: Ctx, prompt: string, system: string, onTex
       if (o.type === "system" && o.session_id) sessionId = o.session_id;
       else if (o.type === "stream_event" && o.event?.type === "content_block_delta" && o.event.delta?.type === "text_delta") onText(o.event.delta.text);
       else if (o.type === "stream_event" && o.event?.type === "content_block_start" && o.event.content_block?.type === "tool_use")
-        emit({ type: "status", tool: String(o.event.content_block.name).replace(/^mcp__noemia__/, "") });
+        emit({ type: "status", tool: String(o.event.content_block.name).replace(/^mcp__(noemia__)?/, "") });
       else if (o.type === "stream_event" && o.event?.type === "message_stop") onText(" ");
       else if (o.type === "result") { sessionId = o.session_id ?? sessionId; if (o.is_error) failed = String(o.result ?? o.subtype ?? "erreur"); }
     });

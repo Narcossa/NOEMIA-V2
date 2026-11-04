@@ -40,9 +40,10 @@ export type Settings = {
   quiet?: { from: number; to: number };   // heures pleines, ex. 22 → 7
   voice?: string;
   rate?: number;
+  voixNeurale?: string;                   // voix Azure choisie, ou "off"
 };
-export type Forfait = { model: string; depuis: string };
-export type Me = { name: string; accounts: Account[]; settings: Settings; forfait?: Forfait | null; mcp?: boolean };
+export type Forfait = { model: string; depuis: string; connecteurs?: boolean };
+export type Me = { name: string; accounts: Account[]; settings: Settings; forfait?: Forfait | null; mcp?: boolean; voix?: { id: string; label: string }[] };
 
 export const getToken = () => SecureStore.getItemAsync(TOKEN_KEY);
 export const clearToken = async () => { Native.clearSession(); await SecureStore.deleteItemAsync(TOKEN_KEY); };
@@ -87,6 +88,7 @@ export const api = {
   meeting: (transcript: string, minutes: number) =>
     call<Meeting>("/api/meeting", { method: "POST", body: JSON.stringify({ transcript, minutes }) }),
   urgent: () => call<{ id: string; de: string; sujet: string }[]>(`/api/urgent?tz=${encodeURIComponent(timezone())}`),
+  tts: (text: string) => call<{ url: string }>("/api/tts", { method: "POST", body: JSON.stringify({ text }) }),
   // Forfait Claude : NOÉMIA réfléchit avec l'abonnement Claude de la personne
   connectForfait: (token: string, model: "sonnet" | "opus") => call("/api/forfait", { method: "PUT", body: JSON.stringify({ token, model }) }),
   disconnectForfait: () => call("/api/forfait", { method: "DELETE" }),

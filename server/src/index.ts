@@ -12,6 +12,7 @@ import { forecast } from "./tools/meteo.ts";
 import { listEvents } from "./tools/calendar.ts";
 import { search } from "./tools/gmail.ts";
 import { registerMcp, newPersonalKey, revokePersonalKey, hasPersonalKey } from "./mcp.ts";
+import { VOICES, DEFAULT_VOICE, ttsAvailable, prepare, audioOf, TtsError } from "./tts.ts";
 import { connectForfait, disconnectForfait, forfaitOf, resetForfaitSession, ClaudeEngineError } from "./claude.ts";
 import { readFile } from "node:fs/promises";
 import { resolve as resolvePath, extname, join as joinPath } from "node:path";
@@ -112,7 +113,29 @@ app.get("/api/me", async req => {
   const id = uid(req);
   const user = one("SELECT name FROM users WHERE id = ?", id)!;
   const settings = JSON.parse(one("SELECT json FROM settings WHERE user_id = ?", id)?.json ?? "{}");
-  return { name: user.name, accounts: accountsOf(id), settings, forfait: forfaitOf(id), mcp: hasPersonalKey(id) };
+  return { name: user.name, accounts: accountsOf(id), settings, forfait: forfaitOf(id), mcp: hasPersonalKey(id),
+    voix: ttsAvailable() ? Object.entries(VOICES).map(([id, v]) => ({ id, label: v.label })) : [] };
+});
+const settingsOf = (id: number) => JSON.parse(one("SELECT json FROM settings WHERE user_id = ?", id)?.json ?? "{}");
+
+// --- Voix neuronale : une phrase → une adresse audio éphémère ---------------------------
+app.post("/api/tts", async (req, reply) => {
+  if (!ttsAvailable()) return reply.code(503).send({ error: "Voix neuronale non configurée." });
+  const { text } = req.body as { text: string };
+  const s = settingsOf(uid(req));
+  if (s.voixNeurale === "off") return reply.code(503).send({ error: "Voix neuronale désactivée." });
+  try {
+    const id = await prepare(String(text ?? "").trim() || "…", s.voixNeurale ?? DEFAULT_VOICE, Number(s.rate ?? 1));
+    return { url: `${config.publicUrl}/tts/${id}.mp3` };
+  } catch (e) {
+    if (e instanceof TtsError) return reply.code(502).send({ error: e.message });
+    throw e;
+  }
+});
+app.get("/tts/:file", async (req, reply) => {
+  const audio = audioOf(String((req.params as any).file).replace(/\.mp3$/, ""));
+  if (!audio) return reply.code(404).send("Introuvable");
+  return reply.type("audio/mpeg").header("cache-control", "private, max-age=120").header("access-control-allow-origin", "*").send(audio);
 });
 
 // --- Forfait Claude : NOÉMIA réfléchit avec l'abonnement Claude de la personne -------
@@ -291,6 +314,13 @@ app.post("/api/reset", async req => { resetConversation(uid(req)); resetForfaitS
 app.get("/api/history", async req => {
   const limit = Math.min(Number((req.query as any).limit ?? 100), 500);
   return all("SELECT role, text, at FROM log WHERE user_id = ? ORDER BY id DESC LIMIT ?", uid(req), limit);
+});
+
+// Mise à jour partielle (l'appli web ne connaît pas tous les réglages de l'iPhone)
+app.patch("/api/settings", async req => {
+  const merged = { ...settingsOf(uid(req)), ...(req.body as object ?? {}) };
+  run(`INSERT INTO settings (user_id, json) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET json = excluded.json`, uid(req), JSON.stringify(merged));
+  return { ok: true, settings: merged };
 });
 
 app.put("/api/settings", async req => {

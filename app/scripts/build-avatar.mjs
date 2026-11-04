@@ -37,21 +37,24 @@ let last = performance.now();
   requestAnimationFrame(frame);
 })(last);
 
-function scheduleText(text, rate) {
-  let t = life.t; const keys = [];
+function scheduleText(text, rate, duration) {
+  const t0 = life.t; let t = t0; const keys = [];
   for (const m of text.matchAll(/[\\p{L}'’-]+|[.,;:!?…]/gu)) {
     const tok = m[0];
     if (/^[.,;:!?…]$/.test(tok)) { keys.push({ t, jaw: 0, w: 0 }); t += /[,;:]/.test(tok) ? 0.18 : 0.35; continue; }
     const d = estimateDuration(tok, rate); keys.push(...scheduleWord(tok, t, d)); t += d + 0.04;
   }
-  keys.push({ t, jaw: 0, w: 0 }); life.queueMouth(keys);
+  keys.push({ t, jaw: 0, w: 0 });
+  // audio neuronal : on cale l'animation sur sa durée réelle
+  const k = duration > 0 && t > t0 ? (duration * 0.97) / (t - t0) : 1;
+  life.queueMouth(k === 1 ? keys : keys.map(x => ({ ...x, t: t0 + (x.t - t0) * k })));
 }
 
 window.noemia = msg => {
   switch (msg.type) {
     case "halo": life.setHalo(msg.state); break;
     case "emotion": life.setEmotion(msg.name); break;
-    case "speak": scheduleText(msg.text, msg.rate || 1); break;          // estimation globale
+    case "speak": scheduleText(msg.text, msg.rate || 1, msg.duration); break;          // estimation globale
     case "word": {                                                       // mot réellement prononcé
       const d = estimateDuration(msg.word, msg.rate || 1);
       life.queueMouth([...scheduleWord(msg.word, life.t, d), { t: life.t + d, jaw: 0.05, w: 0 }]);

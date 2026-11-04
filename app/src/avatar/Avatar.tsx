@@ -11,7 +11,7 @@ export type Halo = "repos" | "ecoute" | "reflexion" | "parole" | "action" | "pro
 export type AvatarMsg =
   | { type: "halo"; state: Halo }
   | { type: "emotion"; name: string }
-  | { type: "speak"; text: string; rate?: number }
+  | { type: "speak"; text: string; rate?: number; duration?: number }
   | { type: "word"; word: string; rate?: number }
   | { type: "silence" }
   | { type: "theme"; value: "jour" | "nuit" };
