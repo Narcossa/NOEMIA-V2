@@ -3,7 +3,7 @@
     "name": "NOÉMIA",
     "slug": "noemia",
     "scheme": "noemia",
-    "version": "0.8.0",
+    "version": "0.8.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -19,7 +19,7 @@
         ],
         "ITSAppUsesNonExemptEncryption": false,
         "NSSupportsLiveActivities": true,
-        "NSAlarmKitUsageDescription": "NOÉMIA règle tes alarmes et minuteurs, avec le compte à rebours dans la Dynamic Island."
+        "NSAlarmKitUsageDescription": "NOÉMIA règle tes alarmes et minuteurs, avec le compte à rebours en haut de l'écran."
       }
     },
     "android": {
@@ -62,7 +62,7 @@
       [
         "@kingstinct/react-native-healthkit",
         {
-          "NSHealthShareUsageDescription": "NOÉMIA lit ton sommeil, tes pas et ta fréquence cardiaque pour adapter ses conseils et ton briefing.",
+          "NSHealthShareUsageDescription": "NOÉMIA lit ton sommeil, tes pas et ta fréquence cardiaque pour adapter ses conseils et ton point du matin.",
           "NSHealthUpdateUsageDescription": false,
           "background": false
         }

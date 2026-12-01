@@ -16,7 +16,7 @@ import { Ear } from "../ear";
 import { perform, startTrip } from "../phone";
 import { askNotificationPermission, checkUrgent, registerBackground, reschedule } from "../notifications";
 import { useDaylight } from "../theme";
-import { CameraIcon, MicButton, ProfileIcon, type Phase } from "../ui";
+import { FadeIn, Icon, LabeledButton, MicButton, micCaption, type Phase } from "../ui";
 import { Profile } from "./Profile";
 import { CardView } from "../components/Cards";
 import { TodayBanner } from "../components/Today";
@@ -439,16 +439,16 @@ export function Companion({ greeting, firstAsk, onSignedOut, onGuide }: Props) {
       <View style={[st.top, { paddingTop: insets.top + 8 }]}>
         <Text style={[st.brand, { color: c.ink }]}>NOÉMIA</Text>
         <View style={st.topRight}>
-        <Pressable onPress={async () => {
-            lookAtPhoto();
-          }} accessibilityRole="button" accessibilityLabel="Montrer quelque chose à NOÉMIA"
-          style={[st.iconBtn, { borderColor: c.line, backgroundColor: c.panelSoft }]}>
-          <CameraIcon color={c.ink} />
-        </Pressable>
-        <Pressable onPress={() => setProfileOpen(true)} accessibilityRole="button" accessibilityLabel="Ouvrir le profil"
-          style={[st.iconBtn, { borderColor: c.line, backgroundColor: c.panelSoft }]}>
-          <ProfileIcon color={c.ink} />
-        </Pressable>
+          {[
+            { icon: "camera" as const, label: "Montrer", a11y: "Montrer quelque chose à NOÉMIA avec l'appareil photo", onPress: () => { lookAtPhoto(); } },
+            { icon: "user" as const, label: "Profil", a11y: "Ouvrir le profil et les réglages", onPress: () => setProfileOpen(true) },
+          ].map(b => (
+            <Pressable key={b.label} onPress={b.onPress} accessibilityRole="button" accessibilityLabel={b.a11y} hitSlop={6}
+              style={({ pressed }) => [st.pill, { borderColor: c.line, backgroundColor: pressed ? c.line : c.panelSoft }]}>
+              <Icon name={b.icon} color={c.ink} size={18} />
+              <Text style={[st.pillText, { color: c.ink }]}>{b.label}</Text>
+            </Pressable>
+          ))}
         </View>
       </View>
       <View style={[st.today, { top: insets.top + 60 }]}>
@@ -457,8 +457,13 @@ export function Companion({ greeting, firstAsk, onSignedOut, onGuide }: Props) {
 
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={st.bottomWrap} pointerEvents="box-none">
       <View style={[st.bottom, { paddingBottom: composerOpen ? 10 : insets.bottom + 12 }]} {...swipe.panHandlers}>
-        {card ? <CardView card={card} c={c} onConfirm={confirmCard} onCancel={cancelCard} onCheck={checkTask} onClose={() => setCard(null)} /> : null}
+        {card ? (
+          <FadeIn key={card.actionId ?? card.title} style={{ alignSelf: "stretch" }}>
+            <CardView card={card} c={c} onConfirm={confirmCard} onCancel={cancelCard} onCheck={checkTask} onClose={() => setCard(null)} />
+          </FadeIn>
+        ) : null}
         {subtitle.text ? (
+          <FadeIn key={subtitle.who} from={6} duration={180}>
           <Pressable onPress={() => setThreadOpen(true)} accessibilityRole="button" accessibilityHint="Ouvre le fil de la conversation"
             style={[st.sub, { backgroundColor: c.panelSoft }]}>
             <Text style={[st.subText, { color: subtitle.who === "toi" ? c.muted : c.ink, fontStyle: subtitle.who === "toi" ? "italic" : "normal" }]}
@@ -466,6 +471,7 @@ export function Companion({ greeting, firstAsk, onSignedOut, onGuide }: Props) {
               {subtitle.who === "toi" ? `« ${subtitle.text} »` : subtitle.text}
             </Text>
           </Pressable>
+          </FadeIn>
         ) : null}
         {composerOpen ? (
           <Composer c={c} onClose={() => setComposerOpen(false)} onSend={t => { conversation.current = false; setInConversation(false); ask(t, { muted: true }); }} />
@@ -473,18 +479,13 @@ export function Companion({ greeting, firstAsk, onSignedOut, onGuide }: Props) {
           <>
             {!inConversation ? <QuickActions c={c} onPick={onQuickAction} /> : null}
             <View style={st.micRow}>
-              <Pressable onPress={async () => { await stopEverything(); setComposerOpen(true); }} accessibilityRole="button" accessibilityLabel="Écrire à NOÉMIA"
-                style={[st.sideBtn, { borderColor: c.line, backgroundColor: c.panelSoft }]}>
-                <Text style={{ color: c.ink, fontSize: 18 }}>⌨︎</Text>
-              </Pressable>
+              <LabeledButton icon="keyboard" label="Écrire" a11y="Écrire à NOÉMIA au clavier" c={c}
+                onPress={async () => { await stopEverything(); setComposerOpen(true); }} />
               <MicButton phase={phase} onPress={onMicPress} onLongPress={onMicLongPress} c={c} />
-              <Pressable onPress={() => setThreadOpen(true)} accessibilityRole="button" accessibilityLabel="Fil de la conversation"
-                style={[st.sideBtn, { borderColor: c.line, backgroundColor: c.panelSoft }]}>
-                <Text style={{ color: c.ink, fontSize: 17 }}>☰</Text>
-              </Pressable>
+              <LabeledButton icon="chat" label="Échanges" a11y="Relire nos échanges" c={c} onPress={() => setThreadOpen(true)} />
             </View>
-            <Text style={[st.hint, { color: c.muted }]}>
-              {inConversation ? (phase === "parole" ? "Touche pour l'interrompre · appui long pour terminer" : "Conversation en cours · appui long pour terminer") : "Glisse vers le haut pour relire la conversation"}
+            <Text style={[st.hint, { color: phase === "repos" ? c.muted : c.halo }]} accessibilityLiveRegion="polite">
+              {micCaption(phase, inConversation)}
             </Text>
           </>
         )}
@@ -510,14 +511,14 @@ const st = StyleSheet.create({
   root: { flex: 1 },
   top: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 18 },
   brand: { fontSize: 13, letterSpacing: 4, fontWeight: "500" },
+  pill: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 40, paddingHorizontal: 12, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth },
+  pillText: { fontSize: 13, fontWeight: "600" },
   topRight: { flexDirection: "row", gap: 10 },
-  iconBtn: { width: 42, height: 42, borderRadius: 21, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   today: { position: "absolute", left: 0, right: 0 },
   bottomWrap: { position: "absolute", left: 0, right: 0, bottom: 0 },
   bottom: { alignItems: "center", gap: 10 },
-  micRow: { flexDirection: "row", alignItems: "center", gap: 28 },
-  sideBtn: { width: 46, height: 46, borderRadius: 23, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  micRow: { flexDirection: "row", alignItems: "center", gap: 30 },
   sub: { marginHorizontal: 20, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 14, maxWidth: 420 },
   subText: { fontSize: 17, lineHeight: 24, textAlign: "center" },
-  hint: { fontSize: 12, letterSpacing: 0.2 },
+  hint: { fontSize: 13, fontWeight: "500", letterSpacing: 0.2 },
 });

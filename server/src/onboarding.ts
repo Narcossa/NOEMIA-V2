@@ -64,9 +64,9 @@ export const STEPS: Step[] = [
       { icon: "hand", title: "Coupe-moi la parole", body: "Touche le micro pendant que je parle pour m'interrompre. Dis « merci, c'est tout » pour terminer." },
       { icon: "keyboard", title: "Ou écris-moi", body: "En réunion ou dans le bruit, écris ta question : je réponds à l'écran." },
       { icon: "check", title: "Je demande avant d'agir", body: "Rendez-vous, email, tâche : je te montre une carte modifiable et je demande « Je le fais ? ». Réponds oui, ou corrige la carte." },
-      { icon: "bolt", title: "Actions rapides", body: "Les boutons en bas : briefing, prochain rendez-vous, courses, mode réunion, image." },
+      { icon: "bolt", title: "Actions rapides", body: "Les boutons en bas : point du matin, prochain rendez-vous, courses, mode réunion, image." },
       { icon: "users", title: "Mode réunion", body: "Je prends des notes pendant la réunion, puis je rédige le compte rendu et les tâches." },
-      { icon: "brand-apple", title: "Siri et widget", body: "« Dis Siri, parle à NOÉMIA », « Dis Siri, briefing NOÉMIA ». Ajoute aussi mon widget sur l'écran d'accueil.", device: "ios" },
+      { icon: "brand-apple", title: "Siri et écran d'accueil", body: "« Dis Siri, parle à NOÉMIA », « Dis Siri, point du matin NOÉMIA ». Ajoute aussi ma vignette NOÉMIA sur l'écran d'accueil.", device: "ios" },
       { icon: "device-desktop", title: "Installe-moi sur le PC", body: "Dans Edge, menu « … » › Applications › Installer NOÉMIA : je serai dans le menu Démarrer.", device: "web" },
       { icon: "help", title: "Besoin d'aide ?", body: "Profil › Tuto et aide : revoir ce tutoriel, refaire les réglages et trouver des idées de phrases." },
     ] },
@@ -79,7 +79,7 @@ export const EXAMPLES: { theme: string; phrases: string[] }[] = [
   { theme: "Agenda", phrases: ["Qu'est-ce que j'ai demain ?", "Cale un rendez-vous chez Mme Thomas jeudi à 10 h", "Décale ma réunion de 14 h à 16 h", "Rappelle-moi de rappeler le plombier lundi"] },
   { theme: "Emails", phrases: ["Quoi de neuf dans mes emails ?", "Lis-moi le dernier mail du CIC", "Réponds à Elise que le devis arrive vendredi"] },
   { theme: "Tâches et notes", phrases: ["Ajoute du placo à la liste de courses", "Quelles sont mes tâches du jour ?", "Crée une tâche ToDoNOEM pour le chantier Struzik"] },
-  { theme: "Au quotidien", phrases: ["Mon briefing", "Quel temps demain matin ?", "Combien de temps pour aller chez Flaco ?", "Mets ma playlist chantier"] },
+  { theme: "Au quotidien", phrases: ["Mon point du matin", "Quel temps demain matin ?", "Combien de temps pour aller chez Flaco ?", "Mets ma playlist chantier"] },
   { theme: "Mémoire", phrases: ["Retiens que Georges préfère être appelé le matin", "Qu'est-ce que je t'ai dit sur le chantier Decosse ?", "Oublie ça"] },
 ];
 

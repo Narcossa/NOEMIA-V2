@@ -162,7 +162,7 @@ const st = StyleSheet.create({
   flex: { flex: 1 },
   center: { alignItems: "center", justifyContent: "center" },
   title: { fontSize: 22, fontWeight: "500" },
-  group: { fontSize: 11, fontWeight: "700", letterSpacing: 1.6, marginTop: 10 },
+  group: { fontSize: 12, fontWeight: "700", letterSpacing: 1.6, marginTop: 10 },
   check: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 6 },
   box: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
   acts: { flexDirection: "row", gap: 10 },

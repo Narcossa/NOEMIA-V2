@@ -11,6 +11,7 @@ import { Speaker } from "../speaker";
 import { requestAll } from "../device";
 import { askNotificationPermission } from "../notifications";
 import { useDaylight } from "../theme";
+import { FadeIn } from "../ui";
 
 type Props = { from?: string | number; onDone: (tryPhrase?: string) => void };
 
@@ -167,11 +168,13 @@ export function Onboarding({ from = 0, onDone }: Props) {
           ) : (<>
             <View style={[st.bar, { backgroundColor: c.line }]}><View style={{ width: `${((i + 1) / steps.length) * 100}%`, height: "100%", backgroundColor: c.halo }} /></View>
             <Text style={[st.eyebrow, { color: c.halo }]}>TUTO ET RÉGLAGES · {i + 1}/{steps.length}</Text>
-            <Text style={[st.title, { color: c.ink }]}>{step?.title}</Text>
-            <ScrollView style={{ maxHeight: 330 }} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">{body()}</ScrollView>
+            <FadeIn key={step?.id} axis="x" from={20} duration={220} style={{ gap: 10 }}>
+              <Text style={[st.title, { color: c.ink }]}>{step?.title}</Text>
+              <ScrollView style={{ maxHeight: 330 }} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">{body()}</ScrollView>
+            </FadeIn>
             <View style={st.nav}>
-              {i > 0 ? <Pressable onPress={() => go(-1)} hitSlop={10}><Text style={{ color: c.halo, fontSize: 15 }}>Précédent</Text></Pressable> : <View />}
-              <Pressable onPress={() => finish()} hitSlop={10}><Text style={{ color: c.muted, fontSize: 15 }}>{step?.kind === "done" ? "Terminer" : "Passer le tuto"}</Text></Pressable>
+              {i > 0 ? <Pressable onPress={() => go(-1)} hitSlop={10} accessibilityRole="button" style={st.navBtn}><Text style={{ color: c.halo, fontSize: 15, fontWeight: "600" }}>Précédent</Text></Pressable> : <View style={st.navBtn} />}
+              <Pressable onPress={() => finish()} hitSlop={10} accessibilityRole="button" style={st.navBtn}><Text style={{ color: c.muted, fontSize: 15 }}>{step?.kind === "done" ? "Terminer" : "Passer le tuto"}</Text></Pressable>
               {step?.kind !== "done" ? (
                 <Pressable onPress={() => go(1)} style={[st.next, { backgroundColor: c.halo }]} accessibilityRole="button">
                   <Text style={st.primaryText}>{i === 0 ? "Commencer" : "Suivant"}</Text>
@@ -201,7 +204,8 @@ const st = StyleSheet.create({
   tip: { flexDirection: "row", gap: 10, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   tipIcon: { fontSize: 18, width: 26 },
   nav: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4 },
-  next: { borderRadius: 20, paddingHorizontal: 18, paddingVertical: 10 },
+  next: { borderRadius: 22, paddingHorizontal: 20, minHeight: 44, justifyContent: "center" },
+  navBtn: { minHeight: 44, minWidth: 70, justifyContent: "center" },
   primary: { borderRadius: 14, paddingVertical: 13, alignItems: "center", marginTop: 4 },
   primaryText: { color: "#fff", fontSize: 15, fontWeight: "600" },
 });

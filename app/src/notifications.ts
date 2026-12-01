@@ -71,7 +71,7 @@ export async function reschedule(settings: Settings = {}) {
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour: cfg.hour, minute: cfg.minute },
     });
   };
-  await daily(s.briefing, "NOÉMIA", "Ton briefing du matin est prêt. Touche pour l'écouter.", "briefing");
+  await daily(s.briefing, "NOÉMIA", "Ton point du matin est prêt. Touche pour l'écouter.", "briefing");
   await daily(s.bilan, "NOÉMIA", "On fait le bilan de la journée ?", "bilan");
 
   try {

@@ -35,7 +35,7 @@ export function Thread({ visible, items, c, onClose, onReplay }: {
                 {item.image ? <Image source={{ uri: item.image }} style={st.photo} /> : null}
                 <Text selectable style={{ color: mine ? "#fff" : c.ink, fontSize: 15, lineHeight: 21 }}>{item.text}</Text>
                 <View style={st.meta}>
-                  <Text style={{ color: mine ? "rgba(255,255,255,0.75)" : c.muted, fontSize: 11 }}>
+                  <Text style={{ color: mine ? "rgba(255,255,255,0.75)" : c.muted, fontSize: 12 }}>
                     {new Date(item.at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}
                   </Text>
                   {!mine ? (

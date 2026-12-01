@@ -17,7 +17,7 @@ export const phoneTools = [
   tool("spotify_lancer", "Ouvre Spotify sur une playlist, un artiste ou un titre.",
     { recherche: str("Playlist, artiste ou titre") }, ["recherche"],
     (ctx, i) => queue({ type: "spotify", query: i.recherche }, "Spotify ouvert")(ctx)),
-  tool("telephone_alarme", "Règle une vraie alarme (à une heure) ou un minuteur (une durée) sur l'iPhone. Le compte à rebours s'affiche dans la Dynamic Island.",
+  tool("telephone_alarme", "Règle une vraie alarme (à une heure) ou un minuteur (une durée) sur l'iPhone. Le compte à rebours s'affiche en haut de l'écran.",
     { heure: str("Heure locale de l'alarme, format AAAA-MM-JJTHH:MM (alarme)"), minutes: num("Durée du minuteur en minutes (minuteur)"), libelle: str("Libellé, ex. « Pâtes » ou « Réveil »") },
     [],
     (ctx, i) => queue({ type: "alarm", at: i.heure, minutes: i.minutes, label: i.libelle }, i.minutes ? `Minuteur de ${i.minutes} min lancé` : "Alarme réglée")(ctx)),

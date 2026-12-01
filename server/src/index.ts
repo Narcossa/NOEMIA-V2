@@ -367,7 +367,7 @@ app.get("/api/urgent", async req => {
 });
 
 // Briefing du matin et bilan du soir : NOÉMIA les prépare comme une réponse normale
-const BRIEFING = "Fais-moi mon briefing du matin : les rendez-vous du jour, les emails importants non lus et les tâches qui arrivent à échéance. Reste bref.";
+const BRIEFING = "Fais-moi mon point du matin : les rendez-vous du jour, les emails importants non lus et les tâches qui arrivent à échéance. Reste bref.";
 const BILAN = "Fais-moi le bilan de la journée : ce qui s'est passé dans l'agenda, les emails importants restés sans réponse, et ce qui m'attend demain. Reste bref.";
 app.post("/api/briefing", async req => {
   const { kind, tz } = req.body as { kind: "matin" | "soir"; tz?: string };

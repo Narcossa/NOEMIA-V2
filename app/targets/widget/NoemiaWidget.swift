@@ -60,7 +60,7 @@ struct NoemiaWidgetView: View {
             Label("Parler à NOÉMIA", systemImage: "waveform").font(.subheadline.weight(.semibold))
           }
           Link(destination: URL(string: "noemia://briefing")!) {
-            Label("Mon briefing", systemImage: "sun.horizon").font(.subheadline)
+            Label("Mon point du matin", systemImage: "sun.horizon").font(.subheadline)
           }
         }
         .foregroundStyle(Color("halo"))

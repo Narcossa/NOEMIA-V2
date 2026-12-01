@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { Palette } from "../theme";
+import { Icon } from "../ui";
 
 export function Composer({ c, onSend, onClose }: { c: Palette; onSend: (text: string) => void; onClose: () => void }) {
   const [text, setText] = useState("");
@@ -14,10 +15,10 @@ export function Composer({ c, onSend, onClose }: { c: Palette; onSend: (text: st
         returnKeyType="send" submitBehavior="submit" onSubmitEditing={send} accessibilityLabel="Message à NOÉMIA" />
       <Pressable onPress={send} disabled={!text.trim()} accessibilityRole="button" accessibilityLabel="Envoyer"
         style={[st.send, { backgroundColor: text.trim() ? c.halo : c.line }]}>
-        <Text style={st.sendText}>↑</Text>
+        <Icon name="chevronRight" color="#fff" size={20} />
       </Pressable>
       <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Fermer le clavier">
-        <Text style={{ color: c.muted, fontSize: 15 }}>Fermer</Text>
+        <Text style={{ color: c.muted, fontSize: 15, paddingVertical: 10 }}>Fermer</Text>
       </Pressable>
     </View>
   );
@@ -26,6 +27,5 @@ export function Composer({ c, onSend, onClose }: { c: Palette; onSend: (text: st
 const st = StyleSheet.create({
   bar: { flexDirection: "row", alignItems: "flex-end", gap: 10, marginHorizontal: 12, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, paddingLeft: 14, paddingRight: 12, paddingVertical: 8 },
   input: { flex: 1, fontSize: 16, maxHeight: 120, paddingTop: 6, paddingBottom: 6 },
-  send: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
-  sendText: { color: "#fff", fontSize: 18, fontWeight: "800" },
+  send: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
 });

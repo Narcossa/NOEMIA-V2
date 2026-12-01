@@ -149,3 +149,50 @@ dialog.full[open] { display: flex; flex-direction: column; }
 .meet-acts { display: flex; gap: 10px; padding: 16px 22px; }
 .meet-acts button { flex: 1; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: transparent; font-weight: 600; }
 .meet-acts .go { background: var(--halo); color: #fff; border-color: var(--halo); }
+
+/* ---- Refonte : boutons légendés, menus clairs, transitions ---- */
+.pill { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--line);
+  background: var(--panel-soft); backdrop-filter: blur(8px); font-weight: 600; font-size: 14px; transition: background .15s, border-color .15s; }
+.pill:hover { border-color: var(--halo); }
+.pill svg, .send svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.send { display: grid; place-items: center; width: 40px; height: 40px; }
+.send svg { stroke: #fff; }
+.hint { font-size: 13px; font-weight: 500; transition: color .2s; }
+.hint.active { color: var(--halo); }
+.quick button { min-height: 38px; }
+
+/* Profil : menu puis pages */
+.page { display: grid; gap: 12px; padding-top: 12px; animation: glisse .22s ease-out; }
+.hello { margin: 4px 0 0; font: 400 24px var(--display); }
+.section { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--bg); }
+.prow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--line);
+  background: transparent; text-align: left; font: inherit; color: inherit; }
+.section > .prow:last-child { border-bottom: 0; }
+button.row { cursor: pointer; transition: background .15s; }
+button.row:hover { background: color-mix(in srgb, var(--halo) 7%, transparent); }
+.prow svg { flex: none; fill: none; stroke: currentColor; }
+.prow > svg:last-child { color: var(--muted); }
+.prow.choice.on > svg { color: var(--halo); }
+.prow.danger { color: var(--danger); }
+.row-text { flex: 1; display: grid; gap: 1px; min-width: 0; }
+.row-text b { font-weight: 500; }
+.row-text small { color: var(--muted); font-size: 13px; }
+.badge { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--halo); }
+.prow.danger .badge { color: var(--danger); background: transparent; }
+.back { display: inline-flex; align-items: center; gap: 2px; justify-self: start; min-height: 40px; border: 0; background: none; color: var(--halo); font-weight: 600; padding: 0; }
+.back svg { fill: none; stroke: currentColor; }
+.field-label { font-weight: 600; font-size: 14px; }
+.stack { display: grid; gap: 8px; }
+.btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn { min-height: 44px; }
+
+/* Transitions : fenêtres, cartes, étapes du parcours */
+@keyframes glisse { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+@keyframes monte { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+dialog[open] { animation: monte .22s ease-out; }
+dialog[open]::backdrop { animation: fondu .22s ease-out; }
+@keyframes fondu { from { opacity: 0; } to { opacity: 1; } }
+#card-zone .card, .subtitle:not([hidden]), .onboard:not([hidden]) { animation: monte .25s ease-out; }
+.ob-content { animation: glisse .22s ease-out; }
+.ob-tip i svg { fill: none; stroke: var(--halo); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

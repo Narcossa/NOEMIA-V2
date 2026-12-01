@@ -7,6 +7,7 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import { AppleMaps } from "expo-maps";
 import type { Card } from "../api";
 import type { Palette } from "../theme";
+import { Icon } from "../ui";
 
 type Props = {
   card: Card;
@@ -36,8 +37,8 @@ function Shell({ card, c, children, onClose }: { card: Card; c: Palette; childre
       <View style={s.head}>
         <Text style={[s.eyebrow, { color: c.halo }]}>{card.eyebrow.toUpperCase()}</Text>
         {onClose && !card.actionId ? (
-          <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel="Fermer la carte">
-            <Text style={{ color: c.muted, fontSize: 16 }}>✕</Text>
+          <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel="Fermer la carte" style={{ minWidth: 32, minHeight: 32, alignItems: "flex-end", justifyContent: "center" }}>
+            <Icon name="close" color={c.muted} size={18} />
           </Pressable>
         ) : null}
       </View>
@@ -231,7 +232,7 @@ const s = StyleSheet.create({
   title: { fontSize: 16, fontWeight: "600" },
   body: { fontSize: 14, lineHeight: 20 },
   small: { fontSize: 13 },
-  tiny: { fontSize: 11 },
+  tiny: { fontSize: 12 },
   input: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, marginTop: 4 },
   row: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 },
   acts: { flexDirection: "row", gap: 10, marginTop: 10 },

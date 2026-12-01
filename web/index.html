@@ -33,8 +33,10 @@
       <header class="top">
         <div class="brand"><b>NOÉMIA</b></div>
         <div class="tools">
-          <button class="icon" id="btn-image" title="Montrer une image à NOÉMIA" aria-label="Montrer une image">🖼</button>
-          <button class="icon" id="btn-profile" title="Profil" aria-label="Profil">👤</button>
+          <button class="pill" id="btn-image" title="Montrer une image ou un PDF à NOÉMIA">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9.5h.01"/></svg><span>Montrer</span></button>
+          <button class="pill" id="btn-profile" title="Profil et réglages">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Profil</span></button>
         </div>
       </header>
       <div class="today" id="today" aria-label="Aujourd'hui"></div>
@@ -47,7 +49,7 @@
         <div class="controls">
           <form class="composer" id="composer">
             <input id="text" type="text" placeholder="Écris à NOÉMIA… (ou touche le micro)" autocomplete="off" aria-label="Message à NOÉMIA">
-            <button type="submit" class="send" aria-label="Envoyer">↑</button>
+            <button type="submit" class="send" aria-label="Envoyer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
           </form>
           <button id="mic" class="mic" data-state="repos" aria-label="Parler à NOÉMIA">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
@@ -65,7 +67,7 @@
 
   <!-- Profil -->
   <dialog id="profile">
-    <form method="dialog" class="dlg-head"><h2>Profil</h2><button class="link">Fermer</button></form>
+    <form method="dialog" class="dlg-head"><h2 id="profile-title">Profil</h2><button class="link">Fermer</button></form>
     <div class="dlg-body" id="profile-body"></div>
   </dialog>
 

@@ -238,9 +238,12 @@ function setPhase(p) {
   phase = p;
   $("#mic").dataset.state = p;
   life.setHalo(p === "repos" ? "repos" : p === "ecoute" ? "ecoute" : p === "reflexion" ? "reflexion" : "parole");
-  $("#hint").textContent = conversation
-    ? (p === "parole" ? "Clique sur le micro pour l'interrompre · Échap pour terminer" : "Conversation en cours · Échap pour terminer")
-    : "Touche le micro pour une conversation, ou écris ta question.";
+  // Ce que fait le micro, écrit dessous : on sait toujours quoi faire
+  $("#hint").textContent = p === "ecoute" ? "Je t'écoute… clique sur le micro pour envoyer"
+    : p === "reflexion" ? "Je réfléchis…"
+    : p === "parole" ? "Clique sur le micro pour m'interrompre · Échap pour terminer"
+    : conversation ? "Clique sur le micro pour parler · Échap pour terminer" : "Clique sur le micro pour me parler, ou écris ta question";
+  $("#hint").classList.toggle("active", p !== "repos");
 }
 function showSub(text, who = "noemia") {
   const s = $("#subtitle"); s.hidden = !text; s.textContent = who === "toi" ? `« ${text} »` : text; s.className = "subtitle" + (who === "toi" ? " toi" : "");
@@ -437,12 +440,12 @@ async function loadToday() {
 
 function quickActions() {
   const h = new Date().getHours();
-  const base = [["🎙 Réunion", () => openMeeting()], ["🖼 Image", () => $("#file").click()]];
+  const base = [["Réunion", () => openMeeting()], ["Montrer une image", () => $("#file").click()]];
   const q = t => () => { conversation = true; ask(t); };
-  const brief = kind => () => { conversation = true; addThread("toi", kind === "soir" ? "Ma journée" : "Mon briefing"); runTurn((on, sig) => stream("/api/briefing/stream", { kind }, on, sig)); };
-  const list = h >= 5 && h < 11 ? [["☀️ Mon briefing", brief("matin")], ["Mes rendez-vous", q("Quels sont mes rendez-vous aujourd'hui ?")], ...base, ["Mes emails", q("Quels emails importants ai-je reçus ?")]]
-    : h < 17 ? [["Prochain rendez-vous", q("C'est quoi mon prochain rendez-vous ?")], ...base, ["Mes emails", q("Quoi de neuf dans mes emails ?")], ["🛒 Courses", q("Montre-moi ma liste de courses.")]]
-    : [["🌙 Ma journée", brief("soir")], ["Demain", q("Qu'est-ce qui m'attend demain ?")], ["🛒 Courses", q("Montre-moi ma liste de courses.")], ...base];
+  const brief = kind => () => { conversation = true; addThread("toi", kind === "soir" ? "Ma journée" : "Mon point du matin"); runTurn((on, sig) => stream("/api/briefing/stream", { kind }, on, sig)); };
+  const list = h >= 5 && h < 11 ? [["Mon point du matin", brief("matin")], ["Mes rendez-vous", q("Quels sont mes rendez-vous aujourd'hui ?")], ...base, ["Mes emails", q("Quels emails importants ai-je reçus ?")]]
+    : h < 17 ? [["Prochain rendez-vous", q("C'est quoi mon prochain rendez-vous ?")], ...base, ["Mes emails", q("Quoi de neuf dans mes emails ?")], ["Courses", q("Montre-moi ma liste de courses.")]]
+    : [["Ma journée", brief("soir")], ["Demain", q("Qu'est-ce qui m'attend demain ?")], ["Courses", q("Montre-moi ma liste de courses.")], ...base];
   const box = $("#quick"); box.innerHTML = "";
   for (const [label, fn] of list) box.append(el("button", { textContent: label, onclick: fn }));
 }
@@ -516,84 +519,145 @@ function openMeeting() {
 }
 
 // ---------------------------------------------------------------- profil
-$("#btn-profile").onclick = openProfile;
+$("#btn-profile").onclick = () => openProfile();
 $("#btn-reset").onclick = async () => { await api("/api/reset", { method: "POST", body: "{}" }).catch(() => {}); thread.length = 0; renderThread(); showSub("Nouvelle conversation. Mes souvenirs sont conservés."); };
 
-async function openProfile() {
-  const body = $("#profile-body"); body.innerHTML = "<p class='note'>Chargement…</p>";
-  $("#profile").showModal();
+// Profil : un menu clair, chaque rubrique s'ouvre sur sa page avec un bouton « ‹ Profil ».
+const ICON = {
+  sparkles: "M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z",
+  volume: "M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 0 1 0 7",
+  google: "M20.5 12.2c0-.6-.1-1.2-.2-1.7H12v3.3h4.8a4.1 4.1 0 0 1-1.8 2.7v2.2h2.9c1.7-1.6 2.6-3.9 2.6-6.5zM12 21c2.4 0 4.5-.8 5.9-2.2l-2.9-2.2c-.8.5-1.8.9-3 .9a5.3 5.3 0 0 1-5-3.6H4v2.3A9 9 0 0 0 12 21z",
+  help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01",
+  key: "M14.5 9.5a4 4 0 1 0-5 3.9V21h3v-2h2v-2h-2v-3.6a4 4 0 0 0 2-3.9z",
+  logout: "M10 4H5v16h5M15 8l4 4-4 4M19 12H9",
+  chevron: "M9 5l7 7-7 7",
+  back: "M15 5l-7 7 7 7",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+};
+const svg = (name, size = 20) => {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("width", size); s.setAttribute("height", size); s.setAttribute("aria-hidden", "true");
+  s.innerHTML = `<path d="${ICON[name]}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
+  return s;
+};
+// Noms des voix de Windows sans le jargon (« Microsoft Denise Online (Natural) - French (France) » → « Denise »)
+const voiceName = v => v.name.replace(/^Microsoft\s+/i, "").replace(/\s*Online.*$|\s*-\s*French.*$|\s*\(.*$/i, "").trim() || v.name;
+const PAGE_TITLES = { menu: "Profil", voix: "Voix", comptes: "Comptes Google", aide: "Aide et prise en main", avance: "Avancé" };
+
+async function openProfile(page = "menu") {
+  const dlg = $("#profile"), body = $("#profile-body");
+  if (!dlg.open) dlg.showModal();
+  $("#profile-title").textContent = PAGE_TITLES[page];
+  body.innerHTML = "<p class='note'>Chargement…</p>";
   let me;
   try { me = await api("/api/me"); } catch (e) { body.innerHTML = ""; body.append(el("p", { className: "note", textContent: e.message })); return; }
   body.innerHTML = "";
-  const group = t => body.append(el("div", { className: "group", textContent: t }));
-  body.append(el("h3", { textContent: me.name, style: "margin:14px 0 0;font-weight:500" }));
+  const view = el("div", { className: "page" });
+  body.append(view);
+  const section = (...rows) => el("div", { className: "section" }, ...rows);
+  const note = t => el("p", { className: "note", textContent: t });
+  const close = fn => () => { dlg.close(); fn(); };
+  if (page !== "menu") view.append(el("button", { className: "back", onclick: () => openProfile() }, svg("back", 18), el("span", { textContent: "Profil" })));
 
-  group("Comptes Google");
-  for (const a of me.accounts) body.append(el("div", { className: "line" }, el("span", { textContent: a.email }), el("span", { className: "note", textContent: a.label + (a.is_primary ? " · principal" : "") })));
+  if (page === "menu") {
+    const row = (icon, title, sub, onclick, danger) => el("button", { className: "prow" + (danger ? " danger" : ""), onclick },
+      el("span", { className: "badge" }, svg(icon)), el("span", { className: "row-text" }, el("b", { textContent: title }), sub ? el("small", { textContent: sub }) : null),
+      danger ? null : svg("chevron", 18));
+    neural = me.voix.length > 0 && me.settings.voixNeurale !== "off";
+    const vId = me.settings.voixNeurale ?? me.voix[0]?.id;
+    const vLabel = neural ? (me.voix.find(v => v.id === vId)?.label.split(" (")[0] ?? "Voix neuronale") : (currentVoice() ? voiceName(currentVoice()) : "Voix de Windows");
+    view.append(el("h3", { className: "hello", textContent: me.settings.persona?.surnom || me.name }),
+      section(
+        row("sparkles", "Ma NOÉMIA", "Personnalité, ton, vocabulaire, agendas", close(() => startOnboarding("surnom"))),
+        row("volume", "Voix", vLabel, () => openProfile("voix")),
+        row("google", "Comptes Google", `${me.accounts.length} compte${me.accounts.length > 1 ? "s" : ""} relié${me.accounts.length > 1 ? "s" : ""}`, () => openProfile("comptes")),
+        row("help", "Aide et prise en main", "Tutoriel, idées de phrases", () => openProfile("aide")),
+        row("key", "Avancé", "Abonnement Claude, connecteur, conversation", () => openProfile("avance"))),
+      section(row("logout", "Se déconnecter", null, async () => {
+        if (!confirm("Se déconnecter ? Tu devras te reconnecter avec Google.")) return;
+        await api("/api/logout", { method: "POST", body: "{}" }).catch(() => {}); dlg.close(); signOut();
+      }, true)));
+  }
 
-  group("Voix");
-  neural = me.voix.length > 0 && me.settings.voixNeurale !== "off";
-  if (me.voix.length) {
-    const nsel = el("select", { "aria-label": "Voix neuronale" });
-    const cur = me.settings.voixNeurale ?? me.voix[0].id;
-    for (const v of me.voix) nsel.append(el("option", { value: v.id, textContent: v.label, selected: v.id === cur }));
-    nsel.append(el("option", { value: "off", textContent: "Voix de Windows (hors ligne)", selected: cur === "off" }));
-    nsel.onchange = async () => {
-      await api("/api/settings", { method: "PATCH", body: JSON.stringify({ voixNeurale: nsel.value }) });
-      neural = nsel.value !== "off"; edgeBox.hidden = neural;
-      speaker.sayNow("Voici ma voix. Elle te plaît ?").then(() => setPhase("repos"));
+  if (page === "voix") {
+    const list = el("div", { className: "section" });
+    const pick = (label, on, onclick) => el("button", { className: "prow choice" + (on ? " on" : ""), "aria-pressed": on, onclick }, el("span", { className: "row-text" }, el("b", { textContent: label })), on ? svg("check") : el("span"));
+    const draw = () => {
+      list.innerHTML = "";
+      const cur = me.settings.voixNeurale ?? me.voix[0]?.id;
+      if (me.voix.length) for (const v of [...me.voix, { id: "off", label: "Voix de Windows (sans connexion)" }])
+        list.append(pick(v.label, cur === v.id, async () => {
+          me.settings.voixNeurale = v.id; neural = v.id !== "off"; draw();
+          await saveSettingsRemote({ voixNeurale: v.id });
+          speaker.sayNow("Voici ma voix. Elle te plaît ?").then(() => setPhase("repos"));
+        }));
+      if (!me.voix.length || cur === "off") for (const v of frenchVoices().slice(0, 6))
+        list.append(pick(voiceName(v), currentVoice()?.name === v.name, () => {
+          settings.voix = v.name; saveSettings(); draw();
+          speaker.sayNow("Voici ma voix. Elle te plaît ?").then(() => setPhase("repos"));
+        }));
     };
-    body.append(nsel, el("p", { className: "note", textContent: "Voix neuronale : la même sur l'iPhone et les PC, la plus naturelle." }));
-  }
-  const edgeBox = el("div", { hidden: neural });
-  body.append(edgeBox);
-  const sel = el("select", { "aria-label": "Voix" });
-  for (const v of frenchVoices()) sel.append(el("option", { value: v.name, textContent: v.name, selected: v.name === currentVoice()?.name }));
-  sel.onchange = () => { settings.voix = sel.value; saveSettings(); speaker.sayNow("Voici ma voix. Elle te plaît ?").then(() => setPhase("repos")); };
-  edgeBox.append(sel, el("p", { className: "note", textContent: "Les voix « Natural » d'Edge (Denise, Vivienne…) sont les plus fluides." }));
-  const vocal = el("input", { type: "checkbox", checked: settings.voixEcrit !== false, style: "width:auto" });
-  vocal.onchange = () => { settings.voixEcrit = vocal.checked; saveSettings(); };
-  body.append(el("label", { className: "line" }, el("span", { textContent: "Répondre à voix haute quand j'écris" }), vocal));
-
-  group("Forfait Claude");
-  if (me.forfait) {
-    body.append(el("p", { className: "note", textContent: `NOÉMIA réfléchit avec ton abonnement Claude (modèle ${me.forfait.model})${me.forfait.connecteurs ? ", avec tes connecteurs claude.ai" : ""}. Si le forfait est épuisé, elle bascule toute seule sur son cerveau de secours.` }),
-      el("button", { className: "btn danger", textContent: "Délier mon forfait", onclick: async () => { await api("/api/forfait", { method: "DELETE" }); openProfile(); } }));
-  } else {
-    const tok = el("input", { type: "password", placeholder: "sk-ant-oat01-…", autocomplete: "off", "aria-label": "Jeton Claude" });
-    const model = el("select", {}, el("option", { value: "sonnet", textContent: "Sonnet (rapide, recommandé)" }), el("option", { value: "opus", textContent: "Opus (plus puissant, consomme plus)" }));
-    const msg = el("p", { className: "note" });
-    body.append(el("p", { className: "note", innerHTML: "Pour que NOÉMIA utilise <b>ton</b> abonnement Claude : dans PowerShell, lance <code>claude setup-token</code> (Claude Code doit être installé), connecte-toi, puis colle ici le jeton affiché. Il est chiffré sur le serveur et ne sert qu'à toi." }),
-      tok, model, el("div", { style: "margin-top:8px" }, el("button", { className: "btn", textContent: "Relier mon forfait", onclick: async e => {
-        e.target.disabled = true; msg.textContent = "Vérification auprès de Claude…";
-        try { await api("/api/forfait", { method: "PUT", body: JSON.stringify({ token: tok.value.trim(), model: model.value }) }); openProfile(); }
-        catch (err) { msg.textContent = err.message; e.target.disabled = false; }
-      } })), msg);
+    draw();
+    const rate = el("input", { type: "range", min: 0.8, max: 1.2, step: 0.05, value: me.settings.rate ?? settings.vitesse ?? 1, "aria-label": "Vitesse de la voix" });
+    rate.onchange = async () => { const r = Number(rate.value); settings.vitesse = r; saveSettings(); await saveSettingsRemote({ rate: r }); speaker.sayNow("Je parle à cette vitesse.").then(() => setPhase("repos")); };
+    const vocal = el("input", { type: "checkbox", checked: settings.voixEcrit !== false });
+    vocal.onchange = () => { settings.voixEcrit = vocal.checked; saveSettings(); };
+    view.append(note(me.voix.length ? "Ma voix est la même sur l'iPhone et les PC. Clique sur une voix pour l'écouter." : "La voix neuronale n'est pas encore activée sur le serveur : j'utilise les voix de Windows."),
+      list,
+      section(el("label", { className: "prow" }, el("span", { className: "row-text" }, el("b", { textContent: "Vitesse" })), el("span", { className: "ob-rate" }, el("span", { textContent: "Lente" }), rate, el("span", { textContent: "Rapide" }))),
+        el("label", { className: "prow" }, el("span", { className: "row-text" }, el("b", { textContent: "Répondre à voix haute quand j'écris" })), vocal)));
   }
 
-  group("NOÉMIA dans l'appli Claude");
-  const mcpBox = el("div");
-  const showKey = url => {
-    mcpBox.innerHTML = "";
-    mcpBox.append(el("p", { className: "note", textContent: "Dans Claude (bureau ou web) › Réglages › Connecteurs › Ajouter un connecteur personnalisé, colle cette adresse. Claude pourra alors consulter ton agenda, tes emails, tes tâches et la mémoire de NOÉMIA. Garde-la secrète." }),
-      el("code", { className: "url", textContent: url }),
-      el("div", { style: "display:flex;gap:8px;margin-top:8px" },
-        el("button", { className: "btn", textContent: "Copier", onclick: e => navigator.clipboard.writeText(url).then(() => (e.target.textContent = "Copié")) }),
-        el("button", { className: "btn danger", textContent: "Révoquer", onclick: async () => { await api("/api/mcp-key", { method: "DELETE" }); openProfile(); } })));
-  };
-  mcpBox.append(el("p", { className: "note", textContent: me.mcp ? "Une adresse de connecteur existe déjà. En créer une nouvelle désactive l'ancienne." : "Crée une adresse de connecteur pour brancher NOÉMIA à ton appli Claude." }),
-    el("button", { className: "btn ghost", textContent: me.mcp ? "Créer une nouvelle adresse" : "Créer l'adresse du connecteur", onclick: async () => showKey((await api("/api/mcp-key", { method: "POST", body: "{}" })).url) }));
-  body.append(mcpBox);
+  if (page === "comptes") {
+    view.append(note("Agenda, tâches, emails et contacts de chaque compte sont accessibles à NOÉMIA. Pour ajouter un compte, utilise l'appli iPhone."),
+      section(...me.accounts.map(a => el("div", { className: "prow" }, el("span", { className: "row-text" }, el("b", { textContent: a.email }), el("small", { textContent: a.label + (a.is_primary ? " · principal" : "") }))))));
+  }
 
-  group("Tuto et aide");
-  const fromProfile = fn => () => { $("#profile").close(); fn(); };
-  body.append(el("div", { style: "display:flex;gap:8px;flex-wrap:wrap" },
-    el("button", { className: "btn ghost", textContent: "Revoir la prise en main", onclick: fromProfile(() => startOnboarding("tuto")) }),
-    el("button", { className: "btn ghost", textContent: "Refaire mes réglages", onclick: fromProfile(() => startOnboarding(0)) }),
-    el("button", { className: "btn ghost", textContent: "Idées de phrases", onclick: openHelp })));
+  if (page === "aide") {
+    view.append(section(
+      el("button", { className: "prow", onclick: close(() => startOnboarding("tuto")) }, el("span", { className: "row-text" }, el("b", { textContent: "Revoir la prise en main" })), svg("chevron", 18)),
+      el("button", { className: "prow", onclick: close(() => startOnboarding(0)) }, el("span", { className: "row-text" }, el("b", { textContent: "Refaire tous mes réglages" })), svg("chevron", 18))),
+      note("Clique sur une phrase pour me la dire :"));
+    try {
+      for (const t of (await loadGuide()).examples) {
+        const list = el("div", { className: "ob-phrases" });
+        for (const p of t.phrases) list.append(el("button", { className: "chip", textContent: `« ${p} »`, onclick: close(() => { conversation = true; ask(p); }) }));
+        view.append(el("div", { className: "group", textContent: t.theme }), list);
+      }
+    } catch {}
+  }
 
-  group("Compte");
-  body.append(el("button", { className: "btn danger", textContent: "Déconnexion", onclick: async () => { await api("/api/logout", { method: "POST", body: "{}" }).catch(() => {}); $("#profile").close(); signOut(); } }));
+  if (page === "avance") {
+    view.append(el("div", { className: "group", textContent: "Abonnement Claude" }));
+    if (me.forfait) {
+      view.append(section(el("div", { className: "prow" }, el("span", { className: "row-text" },
+        el("b", { textContent: me.forfait.connecteurs ? "Relié, avec tes connecteurs Claude" : "Relié" }),
+        el("small", { textContent: `Modèle ${me.forfait.model === "opus" ? "Opus" : "Sonnet"} · si l'abonnement est épuisé, je bascule sur mon cerveau de secours` })), svg("check"))),
+        el("button", { className: "btn danger", textContent: "Délier l'abonnement", onclick: async () => { if (!confirm("Délier ton abonnement Claude ?")) return; await api("/api/forfait", { method: "DELETE" }); openProfile("avance"); } }));
+    } else {
+      const tok = el("input", { type: "password", placeholder: "sk-ant-oat01-…", autocomplete: "off", id: "jeton" });
+      const msg = el("p", { className: "note", role: "alert" });
+      view.append(note("Dans PowerShell, lance « claude setup-token », connecte-toi, puis colle ici le jeton affiché. Il est chiffré et ne sert qu'à toi."),
+        el("label", { className: "field-label", htmlFor: "jeton", textContent: "Jeton Claude" }), tok,
+        el("button", { className: "btn", textContent: "Relier mon abonnement", onclick: async e => {
+          e.target.disabled = true; msg.textContent = "Vérification auprès de Claude…";
+          try { await api("/api/forfait", { method: "PUT", body: JSON.stringify({ token: tok.value.trim(), model: "sonnet" }) }); openProfile("avance"); }
+          catch (err) { msg.textContent = err.message; e.target.disabled = false; }
+        } }), msg);
+    }
+    view.append(el("div", { className: "group", textContent: "NOÉMIA dans l'appli Claude" }),
+      note("Cette adresse permet à l'appli Claude de consulter ton agenda, tes emails, tes tâches et ma mémoire. Garde-la secrète."));
+    const mcpBox = el("div", { className: "stack" });
+    const showKey = url => {
+      mcpBox.innerHTML = "";
+      mcpBox.append(el("code", { className: "url", textContent: url }), el("div", { className: "btns" },
+        el("button", { className: "btn", textContent: "Copier l'adresse", onclick: e => navigator.clipboard.writeText(url).then(() => (e.target.textContent = "Adresse copiée")) }),
+        el("button", { className: "btn danger", textContent: "Désactiver", onclick: async () => { await api("/api/mcp-key", { method: "DELETE" }); openProfile("avance"); } })));
+    };
+    mcpBox.append(el("button", { className: "btn ghost", textContent: me.mcp ? "Créer une nouvelle adresse" : "Créer l'adresse", onclick: async () => showKey((await api("/api/mcp-key", { method: "POST", body: "{}" })).url) }));
+    view.append(mcpBox, el("div", { className: "group", textContent: "Conversation" }),
+      el("button", { className: "btn ghost", textContent: "Repartir d'une conversation neuve", onclick: close(() => $("#btn-reset").click()) }));
+  }
 }
 
 // ---------------------------------------------------------------- parcours « Tuto – Aide »
@@ -601,7 +665,14 @@ async function openProfile() {
 // Les étapes viennent du serveur (les mêmes que sur l'iPhone) ; NOÉMIA dit chaque étape à voix haute.
 let guide = null;
 const loadGuide = async () => (guide ??= await api("/api/onboarding"));
-const TIP_ICONS = { mic: "🎙", hand: "✋", keyboard: "⌨️", check: "✅", bolt: "⚡", users: "👥", "device-desktop": "💻", help: "❓" };
+Object.assign(ICON, {
+  mic: "M9 3h6v11H9zM5 11a7 7 0 0 0 14 0M12 18v3",
+  hand: "M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11.5V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7h-.5A6.5 6.5 0 0 1 4 15.5l-1-3a1.5 1.5 0 0 1 2.7-1.2L8 14",
+  keyboard: "M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M8 14h8",
+  bolt: "M13 3L5 13h6l-1 8 8-10h-6z",
+  users: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.8-3.3 3.3-5 6.5-5s5.7 1.7 6.5 5M16 4.5a3.5 3.5 0 0 1 0 6.5M18 15c2 .6 3.2 2.3 3.5 5",
+  "device-desktop": "M3 4h18v12H3zM8 20h8M12 16v4",
+});
 const saveSettingsRemote = patch => api("/api/settings", { method: "PATCH", body: JSON.stringify(patch) }).catch(() => {});
 
 async function startOnboarding(from = 0) {
@@ -686,7 +757,7 @@ async function startOnboarding(from = 0) {
     if (s.kind === "tutorial") {
       const grid = el("div", { className: "ob-tips" });
       for (const t of s.tips.filter(t => t.device !== "ios"))
-        grid.append(el("div", { className: "ob-tip" }, el("i", { textContent: TIP_ICONS[t.icon] ?? "•" }), el("b", { textContent: t.title }), el("span", { textContent: t.body })));
+        grid.append(el("div", { className: "ob-tip" }, el("i", {}, svg(ICON[t.icon] ? t.icon : "help", 20)), el("b", { textContent: t.title }), el("span", { textContent: t.body })));
       c.append(grid);
     }
     if (s.kind === "done") {
@@ -702,24 +773,6 @@ async function startOnboarding(from = 0) {
     speaker.sayNow(s.say).then(() => setPhase("repos"));
   }
   render();
-}
-
-// Idées de phrases, cliquables
-async function openHelp() {
-  const body = $("#profile-body");
-  if (!$("#profile").open) $("#profile").showModal();
-  body.innerHTML = "<p class='note'>Chargement…</p>";
-  let g;
-  try { g = await loadGuide(); } catch (e) { body.innerHTML = ""; body.append(el("p", { className: "note", textContent: e.message })); return; }
-  body.innerHTML = "";
-  body.append(el("p", { className: "note", textContent: "Touche une phrase pour me la dire, ou inspire-t'en : parle-moi naturellement, je comprends les variantes." }),
-    el("button", { className: "btn ghost", textContent: "← Retour au profil", onclick: openProfile }));
-  for (const t of g.examples) {
-    body.append(el("div", { className: "group", textContent: t.theme }));
-    const list = el("div", { className: "ob-phrases" });
-    for (const p of t.phrases) list.append(el("button", { className: "chip", textContent: `« ${p} »`, onclick: () => { $("#profile").close(); conversation = true; ask(p); } }));
-    body.append(list);
-  }
 }
 
 // ---------------------------------------------------------------- démarrage

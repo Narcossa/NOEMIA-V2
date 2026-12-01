@@ -6,6 +6,7 @@ import { api, getToken } from "./src/api";
 import { Welcome } from "./src/screens/Welcome";
 import { Onboarding } from "./src/screens/Onboarding";
 import { Companion } from "./src/screens/Companion";
+import { FadeIn } from "./src/ui";
 import "./src/notifications"; // déclare la tâche d'arrière-plan au démarrage
 
 type State =
@@ -40,9 +41,14 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="auto" />
-      {state.screen === "welcome" && <Welcome onSignedIn={signedIn} />}
-      {state.screen === "onboarding" && <Onboarding from={state.from} onDone={firstAsk => setState({ screen: "companion", firstAsk })} />}
-      {state.screen === "companion" && <Companion greeting={state.greeting} firstAsk={state.firstAsk} onSignedOut={signedOut} onGuide={guide} />}
+      {/* Fondu entre les écrans : accueil → parcours → NOÉMIA */}
+      {state.screen !== "loading" ? (
+        <FadeIn key={state.screen} from={0} duration={350} style={{ flex: 1 }}>
+          {state.screen === "welcome" && <Welcome onSignedIn={signedIn} />}
+          {state.screen === "onboarding" && <Onboarding from={state.from} onDone={firstAsk => setState({ screen: "companion", firstAsk })} />}
+          {state.screen === "companion" && <Companion greeting={state.greeting} firstAsk={state.firstAsk} onSignedOut={signedOut} onGuide={guide} />}
+        </FadeIn>
+      ) : null}
     </SafeAreaProvider>
   );
 }

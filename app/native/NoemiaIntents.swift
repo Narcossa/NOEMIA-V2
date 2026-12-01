@@ -1,5 +1,5 @@
 // Siri, Raccourcis, Spotlight et Apple Intelligence : les actions de NOÉMIA.
-// « Dis Siri, parle à NOÉMIA » · « Dis Siri, demande à NOÉMIA » · « Dis Siri, briefing NOÉMIA »
+// « Dis Siri, parle à NOÉMIA » · « Dis Siri, demande à NOÉMIA » · « Dis Siri, point du matin NOÉMIA »
 // Chaque action ouvre l'appli par un lien noemia://… que l'écran principal sait traiter.
 // Ce fichier est ajouté à la cible principale par plugins/withAppIntents.js.
 import AppIntents
@@ -34,7 +34,7 @@ struct DemanderANoemiaIntent: AppIntent {
 
 @available(iOS 18.0, *)
 struct BriefingNoemiaIntent: AppIntent {
-  static let title: LocalizedStringResource = "Briefing de NOÉMIA"
+  static let title: LocalizedStringResource = "Point du matin de NOÉMIA"
   static let description = IntentDescription("NOÉMIA te présente ta journée : rendez-vous, emails importants, tâches.")
   func perform() async throws -> some IntentResult & OpensIntent {
     .result(opensIntent: OpenURLIntent(URL(string: "noemia://briefing")!))
@@ -129,8 +129,8 @@ struct NoemiaShortcuts: AppShortcutsProvider {
                 phrases: ["Demande à \(.applicationName)", "Pose une question à \(.applicationName)"],
                 shortTitle: "Demander", systemImageName: "questionmark.bubble")
     AppShortcut(intent: BriefingNoemiaIntent(),
-                phrases: ["Briefing \(.applicationName)", "Mon briefing \(.applicationName)"],
-                shortTitle: "Briefing", systemImageName: "sun.horizon")
+                phrases: ["Point du matin \(.applicationName)", "Mon point du matin \(.applicationName)"],
+                shortTitle: "Point du matin", systemImageName: "sun.horizon")
     AppShortcut(intent: QuestionRapideIntent(),
                 phrases: ["Question rapide à \(.applicationName)", "Une question pour \(.applicationName)"],
                 shortTitle: "Question rapide", systemImageName: "bubble.left.and.text.bubble.right")
