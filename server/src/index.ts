@@ -173,7 +173,8 @@ async function sendFile(reply: any, root: string, rel: string) {
   try {
     const body = await readFile(file);
     const type = TYPES[extname(file)] ?? "application/octet-stream";
-    return reply.type(type).header("cache-control", rel.endsWith(".html") || rel.endsWith("sw.js") ? "no-cache" : "public, max-age=3600").send(body);
+    // Code de l'appli toujours revalidé : chaque mise à jour arrive tout de suite (iPhone compris)
+    return reply.type(type).header("cache-control", /\.(html|js|css|webmanifest)$/.test(rel) ? "no-cache" : "public, max-age=3600").send(body);
   } catch { return reply.code(404).send("Introuvable"); }
 }
 app.get("/app", async (_req, reply) => reply.redirect("/app/"));

@@ -111,6 +111,19 @@ const currentVoice = () => frenchVoices().find(v => v.name === settings.voix) ||
 // Voix neuronale du serveur (Azure) si elle est configurée, sinon voix d'Edge.
 // Les phrases sont préparées dès qu'elles arrivent et lues dans l'ordre, sans blanc.
 let neural = false;
+// iPhone (Safari) : le son n'est autorisé que sur un lecteur « déverrouillé » par un toucher.
+// Un seul lecteur sert donc à toutes les phrases ; le premier toucher le déverrouille, ainsi que la voix locale.
+const player = new Audio();
+player.setAttribute("playsinline", "");
+const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
+const unlockAudio = () => {
+  player.src = SILENCE; player.play().catch(() => {});
+  try { speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(" "), { volume: 0 })); } catch {}
+  removeEventListener("pointerdown", unlockAudio, true);
+};
+addEventListener("pointerdown", unlockAudio, true);
+// Durée d'un extrait audio (pour caler les lèvres), sans le jouer
+const durationOf = url => new Promise(ok => { const a = new Audio(); a.preload = "metadata"; a.onloadedmetadata = () => ok(a.duration); a.onerror = () => ok(0); a.src = url; });
 class Speaker {
   constructor() { this.buf = ""; this.pending = 0; this.closed = true; this.gen = 0; this.waiters = []; this.muted = false; this.chain = Promise.resolve(); this.audio = null; }
   begin() { this.gen++; this.buf = ""; this.pending = 0; this.closed = false; this.started = false; this.chain = Promise.resolve(); }
@@ -131,7 +144,7 @@ class Speaker {
   sayNow(text) { this.begin(); this.push(text); this.end(); return this.whenIdle(); }
   stop() {
     this.gen++; this.buf = ""; this.pending = 0; this.closed = true;
-    this.audio?.pause(); this.audio = null; speechSynthesis.cancel(); life.closeMouth(); this.idle();
+    player.pause(); speechSynthesis.cancel(); life.closeMouth(); this.idle();
   }
   say(raw) {
     const text = raw.replace(/\s+/g, " ").trim();
@@ -142,10 +155,10 @@ class Speaker {
     this.pending++;
     // Préparation immédiate de l'audio, lecture à son tour
     const audioP = neural
-      ? api("/api/tts", { method: "POST", body: JSON.stringify({ text }) }).then(r => {
-          const a = new Audio(r.url); a.preload = "auto";
-          return new Promise((ok, ko) => { a.onloadedmetadata = () => ok(a); a.onerror = ko; });
-        }).catch(() => null)
+      ? api("/api/tts", { method: "POST", body: JSON.stringify({ text }) })
+          .then(r => fetch(r.url)).then(r => r.ok ? r.blob() : Promise.reject())
+          .then(async b => { const url = URL.createObjectURL(b); return { url, duration: await durationOf(url) }; })
+          .catch(() => null)
       : Promise.resolve(null);
     this.chain = this.chain.then(async () => {
       if (gen !== this.gen) return;
@@ -159,11 +172,13 @@ class Speaker {
       if (!this.pending && this.closed) { life.closeMouth(); this.idle(); }
     });
   }
-  playAudio(a, text, gen) {
+  playAudio(clip, text, gen) {
     return new Promise(done => {
-      this.audio = a;
-      a.onended = a.onerror = a.onpause = () => done();
-      a.play().then(() => { if (gen === this.gen) scheduleSentence(text, 1, a.duration); }).catch(() => this.speakLocal(text, gen).then(done));
+      const end = () => { player.onended = player.onerror = player.onpause = null; URL.revokeObjectURL(clip.url); done(); };
+      player.onended = player.onerror = player.onpause = end;
+      player.src = clip.url;
+      player.play().then(() => { if (gen === this.gen) scheduleSentence(text, 1, clip.duration || player.duration); })
+        .catch(() => { player.onended = player.onerror = player.onpause = null; this.speakLocal(text, gen).then(done); });
     });
   }
   speakLocal(text, gen) {
@@ -520,6 +535,9 @@ function openMeeting() {
 
 // ---------------------------------------------------------------- profil
 $("#btn-profile").onclick = () => openProfile();
+// Téléphone : le fil des échanges s'ouvre par-dessus la scène
+$("#btn-thread").onclick = () => { document.body.classList.add("thread-open"); renderThread(); };
+$("#btn-thread-close").onclick = () => document.body.classList.remove("thread-open");
 $("#btn-reset").onclick = async () => { await api("/api/reset", { method: "POST", body: "{}" }).catch(() => {}); thread.length = 0; renderThread(); showSub("Nouvelle conversation. Mes souvenirs sont conservés."); };
 
 // Profil : un menu clair, chaque rubrique s'ouvre sur sa page avec un bouton « ‹ Profil ».

@@ -2,20 +2,52 @@
   "name": "NOÉMIA",
   "short_name": "NOÉMIA",
   "description": "La compagne vocale de la famille : agenda, emails, tâches et mémoire.",
-  "lang": "fr",
+  "lang": "fr-FR",
   "id": "/app/",
   "start_url": "/app/",
   "scope": "/app/",
   "display": "standalone",
-  "display_override": ["window-controls-overlay", "standalone"],
+  "display_override": [
+    "standalone"
+  ],
   "background_color": "#07090D",
   "theme_color": "#0B0E14",
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ],
   "shortcuts": [
-    { "name": "Mode réunion", "url": "/app/#action=reunion" }
-  ]
+    {
+      "name": "Mode réunion",
+      "short_name": "Réunion",
+      "url": "/app/#action=reunion",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ],
+  "orientation": "portrait-primary",
+  "dir": "ltr"
 }

@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>NOÉMIA</title>
 <meta name="theme-color" content="#0B0E14">
+<meta name="description" content="NOÉMIA, la compagne vocale de la famille : agenda, emails, tâches et mémoire.">
+<!-- iPhone : ouverture plein écran depuis l'écran d'accueil, icône et barre d'état -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="NOÉMIA">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -35,6 +43,8 @@
         <div class="tools">
           <button class="pill" id="btn-image" title="Montrer une image ou un PDF à NOÉMIA">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9.5h.01"/></svg><span>Montrer</span></button>
+          <button class="pill mobile-only" id="btn-thread" title="Relire nos échanges">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Échanges</span></button>
           <button class="pill" id="btn-profile" title="Profil et réglages">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Profil</span></button>
         </div>
@@ -48,7 +58,7 @@
         <div class="quick" id="quick"></div>
         <div class="controls">
           <form class="composer" id="composer">
-            <input id="text" type="text" placeholder="Écris à NOÉMIA… (ou touche le micro)" autocomplete="off" aria-label="Message à NOÉMIA">
+            <input id="text" type="text" placeholder="Écris à NOÉMIA…" autocomplete="off" aria-label="Message à NOÉMIA">
             <button type="submit" class="send" aria-label="Envoyer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
           </form>
           <button id="mic" class="mic" data-state="repos" aria-label="Parler à NOÉMIA">
@@ -60,7 +70,7 @@
     </section>
 
     <aside class="side">
-      <div class="side-head"><h2>Conversation</h2><button class="link" id="btn-reset" title="Repartir d'une conversation neuve">Nouvelle</button></div>
+      <div class="side-head"><h2>Échanges</h2><span class="side-acts"><button class="link" id="btn-reset" title="Repartir d'une conversation neuve">Nouvelle</button><button class="link mobile-only" id="btn-thread-close">Fermer</button></span></div>
       <ol class="thread" id="thread"></ol>
     </aside>
   </main>
