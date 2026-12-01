@@ -12,6 +12,7 @@ export type AvatarMsg =
   | { type: "halo"; state: Halo }
   | { type: "emotion"; name: string }
   | { type: "speak"; text: string; rate?: number; duration?: number }
+  | { type: "level"; v: number }
   | { type: "word"; word: string; rate?: number }
   | { type: "silence" }
   | { type: "theme"; value: "jour" | "nuit" };

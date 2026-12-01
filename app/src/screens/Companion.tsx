@@ -73,6 +73,7 @@ export function Companion({ greeting, firstAsk, onSignedOut, onGuide }: Props) {
     onSentence: text => setSubtitle({ who: "noemia", text }),
     onWord: word => send({ type: "word", word, rate: speaker.current.rate }),
     onEstimate: (text, duration) => send({ type: "speak", text, rate: speaker.current.rate, duration }),
+    onLevel: v => send({ type: "level", v }),
   }));
 
   // Oreille : écoute continue, fin de phrase détectée au silence

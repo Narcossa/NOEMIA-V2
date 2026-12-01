@@ -87,6 +87,7 @@ const loginBackdrop = new Backdrop($("#login-bg"));
 let last = performance.now();
 (function frame(now) {
   const dt = (now - last) / 1000; last = now;
+  feedLevel();
   const s = life.update(dt);
   if (!$("#app").hidden) {
     backdrop.draw(s, life.t, dt, headOnScreen($("#avatar"), RIG, IMAGE));
@@ -116,7 +117,31 @@ let neural = false;
 const player = new Audio();
 player.setAttribute("playsinline", "");
 const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
+// Analyse du son joué : les lèvres de NOÉMIA suivent le volume réel de sa voix
+// « var » : la boucle d'animation démarre avant ces déclarations
+var audioCtx = null, analyser = null, levelBuf = null;
+function setupAnalyser() {
+  if (audioCtx) return;
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 512;
+    analyser.smoothingTimeConstant = 0.3;
+    levelBuf = new Float32Array(analyser.fftSize);
+    audioCtx.createMediaElementSource(player).connect(analyser);
+    analyser.connect(audioCtx.destination);
+  } catch { audioCtx = null; analyser = null; }
+}
+function feedLevel() {
+  if (!analyser || player.paused) return;
+  analyser.getFloatTimeDomainData(levelBuf);
+  let sum = 0;
+  for (let i = 0; i < levelBuf.length; i++) sum += levelBuf[i] * levelBuf[i];
+  const rms = Math.sqrt(sum / levelBuf.length);
+  life.setLevel(Math.min(1, Math.max(0, (rms - 0.012) * 7)));   // seuil de bruit, puis mise à l'échelle de la voix
+}
 const unlockAudio = () => {
+  setupAnalyser(); audioCtx?.resume().catch(() => {});
   player.src = SILENCE; player.play().catch(() => {});
   try { speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(" "), { volume: 0 })); } catch {}
   removeEventListener("pointerdown", unlockAudio, true);
@@ -177,6 +202,7 @@ class Speaker {
       const end = () => { player.onended = player.onerror = player.onpause = null; URL.revokeObjectURL(clip.url); done(); };
       player.onended = player.onerror = player.onpause = end;
       player.src = clip.url;
+      audioCtx?.resume().catch(() => {});
       player.play().then(() => { if (gen === this.gen) scheduleSentence(text, 1, clip.duration || player.duration); })
         .catch(() => { player.onended = player.onerror = player.onpause = null; this.speakLocal(text, gen).then(done); });
     });

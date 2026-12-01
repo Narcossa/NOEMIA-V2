@@ -21,6 +21,22 @@ export const EMOTION_NAMES = Object.keys(EMOTIONS);
 const approach = (x, target, k, dt) => x + (target - x) * (1 - Math.exp(-k * dt));
 const rand = (a, b) => a + Math.random() * (b - a);
 
+// Ressort amorti critique (implicite, stable) : suit la cible avec inertie, sans à-coup ni rebond.
+// freq en Hz : plus elle est haute, plus le mouvement est vif.
+function spring(v, key, x, target, freq, dt) {
+  const w = 2 * Math.PI * freq, f = 1 + 2 * dt * w, ww = w * w;
+  const vel = v[key] ?? 0, det = f + dt * dt * ww;
+  v[key] = (vel + dt * ww * (target - x)) / det;
+  return (f * x + dt * vel + dt * dt * ww * target) / det;
+}
+
+// Bruit lisse 1D (valeurs aléatoires interpolées) : des dérives organiques, jamais périodiques
+const NOISE = Array.from({ length: 256 }, () => Math.random() * 2 - 1);
+function noise(t, seed = 0) {
+  const x = t + seed * 37.1, i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f);
+  return NOISE[i & 255] * (1 - u) + NOISE[(i + 1) & 255] * u;
+}
+
 export class Life {
   constructor() {
     this.t = 0;
@@ -40,7 +56,20 @@ export class Life {
       haloColor: [...BLUE], haloInt: 0.4, lightInt: 1,
     };
     this.squint = 0;
+    this.v = {};              // vitesses des ressorts
+    this.level = 0;           // niveau sonore réel de la voix (0..1), s'il est fourni
+    this.levelAt = -1;
+    this.levelPeak = 0;
+    this.lastHalo = "repos";
+    this.lastEmotion = "neutre";
+    this.nod = 0;             // impulsion de hochement sur les syllabes accentuées
+    this.browKick = 0;
+    this.blinkSpeed = 1;
+    this.thinkGaze = [4, -2];
   }
+
+  // Niveau sonore de la voix en cours de lecture (analyse de l'audio) : lèvres calées sur le son réel
+  setLevel(v) { this.level = Math.max(0, Math.min(1, v)); this.levelAt = this.t; }
 
   setEmotion(name) { if (EMOTIONS[name]) this.emotion = name; }
   setHalo(state) { if (HALO_STATES.includes(state)) this.halo = state; }
@@ -66,57 +95,82 @@ export class Life {
   update(dt) {
     dt = Math.min(dt, 0.05);
     this.t += dt;
-    const t = this.t, s = this.s, ph = this.phase, e = EMOTIONS[this.emotion];
-    const listening = this.halo === "ecoute", talking = this.halo === "parole";
+    const t = this.t, s = this.s, v = this.v, ph = this.phase, e = EMOTIONS[this.emotion];
+    const listening = this.halo === "ecoute", talking = this.halo === "parole", thinking = this.halo === "reflexion";
 
-    // Respiration : ~15 cycles par minute, un peu plus ample quand elle parle
-    const br = Math.sin(t * 1.55 + ph[0]);
-    s.breath = br * (talking ? 0.7 : 1);
-
-    // Bouche
-    const m = this.#mouthTarget();
-    const jitter = talking && m.jaw > 0.05 ? 0.06 * Math.sin(t * 23 + ph[1]) : 0;
-    s.jaw = approach(s.jaw, Math.max(0, m.jaw + jitter + (this.emotion === "surprise" ? 0.18 : 0)), 28, dt);
-    s.mouthW = approach(s.mouthW, m.w + e.smile * 0.35, 22, dt);
-
-    // Expression
-    s.smile = approach(s.smile, e.smile, 4, dt);
-    s.browUp = approach(s.browUp, e.browUp + (talking ? 0.25 * Math.max(0, Math.sin(t * 1.9 + ph[2])) ** 6 : 0), 6, dt);
-    s.browIn = approach(s.browIn, e.browIn, 5, dt);
-    this.squint = approach(this.squint, e.squint, 5, dt);
-
-    // Tête : dérive lente + hochements quand elle parle, inclinaison quand elle écoute
-    const towardUser = listening || talking ? 1 : 0;
-    const yawT = 2.6 * Math.sin(t * 0.29 + ph[3]) + 1.2 * Math.sin(t * 0.71 + ph[4]) - 5 * towardUser;
-    const pitchT = 1.4 * Math.sin(t * 0.37 + ph[5]) + 1.2 * br + (talking ? 2.2 * s.jaw : 0) + (listening ? 2 : 0);
-    const rollT = 0.01 * Math.sin(t * 0.23 + ph[6]) + (listening ? 0.025 : 0);
-    s.yaw = approach(s.yaw, yawT, 2.5, dt);
-    s.pitch = approach(s.pitch, pitchT, 4, dt);
-    s.roll = approach(s.roll, rollT, 2, dt);
-
-    // Regard : petites saccades, vers l'utilisateur quand elle écoute ou parle
-    if (t >= this.nextSaccade) {
-      this.gazeTarget = [rand(-2.5, 2.5) - 3 * towardUser, rand(-1.2, 1.2)];
-      this.nextSaccade = t + (towardUser ? rand(1.2, 3.5) : rand(0.6, 2.8));
+    // Changements d'état : un clignement accompagne souvent une nouvelle phrase ou une nouvelle émotion
+    if (this.halo !== this.lastHalo) {
+      if (talking || listening) this.#blinkSoon(0.08);
+      this.lastHalo = this.halo;
+      this.thinkGaze = [rand(3, 5) * (Math.random() < 0.5 ? -1 : 1), rand(-3, -1.5)];
     }
-    s.gazeX = approach(s.gazeX, this.gazeTarget[0], 30, dt);
-    s.gazeY = approach(s.gazeY, this.gazeTarget[1], 30, dt);
+    if (this.emotion !== this.lastEmotion) { this.#blinkSoon(0.15); this.lastEmotion = this.emotion; }
 
-    // Clignements : fermeture 70 ms, pause 30 ms, ouverture 130 ms
+    // Respiration : rythme légèrement irrégulier, plus ample au repos
+    const br = Math.sin(t * 1.5 + ph[0] + 0.6 * noise(t * 0.2, 1));
+    s.breath = br * (talking ? 0.6 : 1);
+
+    // Bouche : formes prévues d'après le texte, ou niveau sonore réel s'il arrive
+    const m = this.#mouthTarget();
+    const live = t - this.levelAt < 0.15;
+    let jawT = m.jaw;
+    if (live) {
+      // le son commande l'ouverture, les formes du texte gardent l'arrondi et l'étirement des lèvres
+      const lv = Math.min(1, this.level * 1.6);
+      jawT = 0.75 * lv + 0.25 * m.jaw;
+      // syllabe accentuée : petit hochement et, parfois, sourcils qui se lèvent
+      if (lv > this.levelPeak + 0.18 && lv > 0.45) { this.nod = 1; if (Math.random() < 0.35) this.browKick = 1; }
+      this.levelPeak = Math.max(lv, this.levelPeak - dt * 1.5);
+    } else if (talking && m.jaw > 0.55 && this.nod < 0.2 && Math.random() < dt * 2.5) this.nod = 0.8;
+    jawT = Math.max(0, jawT + (this.emotion === "surprise" ? 0.18 : 0));
+    s.jaw = Math.max(0, spring(v, "jaw", s.jaw, jawT, 9, dt));
+    s.mouthW = spring(v, "mouthW", s.mouthW, m.w + e.smile * 0.35, 6, dt);
+    this.nod = Math.max(0, this.nod - dt * 3.2);
+    this.browKick = Math.max(0, this.browKick - dt * 2.4);
+
+    // Expression : les émotions se fondent les unes dans les autres
+    s.smile = spring(v, "smile", s.smile, e.smile, 1.1, dt);
+    s.browUp = spring(v, "browUp", s.browUp, e.browUp + 0.35 * this.browKick + (thinking ? 0.12 : 0), 2.2, dt);
+    s.browIn = spring(v, "browIn", s.browIn, e.browIn + (thinking ? 0.25 : 0), 1.6, dt);
+    this.squint = spring(v, "squint", this.squint, e.squint, 1.6, dt);
+
+    // Tête : dérive organique, tournée vers toi quand elle écoute ou parle, hochements sur les accents
+    const towardUser = listening || talking ? 1 : 0;
+    const yawT = 3.2 * noise(t * 0.18, 2) + 1.1 * noise(t * 0.55, 3) - 5 * towardUser + (thinking ? 1.8 * Math.sign(this.thinkGaze[0]) : 0);
+    const pitchT = 1.6 * noise(t * 0.22, 4) + 1.0 * br + (talking ? 1.6 * s.jaw + 3.2 * this.nod : 0) + (listening ? 2 : 0) - (thinking ? 1.2 : 0);
+    const rollT = 0.014 * noise(t * 0.15, 5) + (listening ? 0.025 : 0) + (thinking ? -0.012 : 0);
+    s.yaw = spring(v, "yaw", s.yaw, yawT, 0.7, dt);
+    s.pitch = spring(v, "pitch", s.pitch, pitchT, 1.4, dt);
+    s.roll = spring(v, "roll", s.roll, rollT, 0.6, dt);
+
+    // Regard : vers toi quand elle écoute ou parle, ailleurs quand elle réfléchit ; micro-saccades
+    if (t >= this.nextSaccade) {
+      const big = !towardUser && !thinking && Math.random() < 0.35;
+      this.gazeTarget = thinking
+        ? [this.thinkGaze[0] + rand(-0.6, 0.6), this.thinkGaze[1] + rand(-0.4, 0.4)]
+        : [rand(-1, 1) * (big ? 3 : 1.2) - 3 * towardUser, rand(-0.8, 0.8) * (big ? 1.5 : 1)];
+      if (big && Math.random() < 0.4) this.#blinkSoon(0.05);   // un grand mouvement d'yeux s'accompagne souvent d'un clignement
+      this.nextSaccade = t + (thinking ? rand(0.9, 2) : towardUser ? rand(0.8, 2.6) : rand(0.5, 2.4));
+    }
+    s.gazeX = approach(s.gazeX, this.gazeTarget[0], 26, dt);   // les saccades restent rapides : c'est naturel
+    s.gazeY = approach(s.gazeY, this.gazeTarget[1], 26, dt);
+
+    // Clignements : vitesse variable, parfois doubles
     if (this.blinkStart < 0 && t >= this.nextBlink) {
       this.blinkStart = t;
-      this.doubleBlink = Math.random() < 0.15;
+      this.blinkSpeed = rand(0.85, 1.2);
+      this.doubleBlink = Math.random() < 0.12;
     }
     let lid = 0;
     if (this.blinkStart >= 0) {
-      const b = t - this.blinkStart;
-      if (b < 0.07) lid = b / 0.07;
+      const b = (t - this.blinkStart) * this.blinkSpeed;
+      if (b < 0.075) lid = Math.sin((b / 0.075) * Math.PI / 2);
       else if (b < 0.1) lid = 1;
-      else if (b < 0.23) lid = 1 - (b - 0.1) / 0.13;
+      else if (b < 0.25) lid = 1 - ((b - 0.1) / 0.15) ** 0.8;
       else if (this.doubleBlink) { this.doubleBlink = false; this.blinkStart = t; }
-      else { this.blinkStart = -1; this.nextBlink = t + (talking ? rand(1.8, 4) : rand(2.5, 6)); }
+      else { this.blinkStart = -1; this.nextBlink = t + (talking ? rand(1.8, 4.2) : rand(2.4, 6.5)); }
     }
-    const closure = Math.min(1, Math.max(lid, this.squint + (listening ? -0.05 : 0)));
+    const closure = Math.min(1, Math.max(lid, this.squint + (listening ? -0.05 : 0) + (thinking ? 0.06 : 0)));
     s.blinkL = Math.max(0, closure);
     s.blinkR = Math.max(0, closure);
 
@@ -135,4 +189,7 @@ export class Life {
     s.haloColor = s.haloColor.map((c, i) => approach(c, color[i], 6, dt));
     return s;
   }
+
+  // Programme un clignement très bientôt (s'il n'y en a pas déjà un)
+  #blinkSoon(delay) { if (this.blinkStart < 0) this.nextBlink = Math.min(this.nextBlink, this.t + delay); }
 }

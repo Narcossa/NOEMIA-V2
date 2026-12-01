@@ -34,6 +34,7 @@ export function Onboarding({ from = 0, onDone }: Props) {
     onStart: () => send({ type: "halo", state: "parole" }),
     onWord: word => send({ type: "word", word, rate: speaker.current.rate }),
     onEstimate: (text, duration) => send({ type: "speak", text, rate: speaker.current.rate, duration }),
+    onLevel: v => send({ type: "level", v }),
     onIdle: () => { send({ type: "silence" }); send({ type: "halo", state: "repos" }); },
   }));
 

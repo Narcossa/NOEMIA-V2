@@ -60,6 +60,7 @@ window.noemia = msg => {
       life.queueMouth([...scheduleWord(msg.word, life.t, d), { t: life.t + d, jaw: 0.05, w: 0 }]);
       break;
     }
+    case "level": life.setLevel(msg.v); break;                           // volume réel de la voix
     case "silence": life.closeMouth(); break;
     case "theme": document.documentElement.dataset.daylight = msg.value; break;
   }

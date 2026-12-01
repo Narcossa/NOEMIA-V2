@@ -14,6 +14,7 @@ type Hooks = {
   onSentence?: (s: string) => void;     // phrase en cours (sous-titres)
   onWord?: (w: string) => void;         // mot prononcé (lèvres)
   onEstimate?: (s: string, duration?: number) => void;  // pas de mots signalés : animation estimée (sur la durée de l'audio)
+  onLevel?: (v: number) => void;        // volume réel de la voix neuronale (0..1), environ 20 fois par seconde
   onIdle?: () => void;                  // plus rien à dire
 };
 
@@ -121,7 +122,26 @@ export class Speaker {
       if (!p) return new Promise<void>(done => this.speakLocal(text, gen, done, true));
       this.player = p;
       await new Promise<void>(done => {
-        const sub = p.addListener("playbackStatusUpdate", st => { if (st.didJustFinish || gen !== this.gen) { sub.remove(); done(); } });
+        // Volume réel de l'audio : les lèvres de l'avatar suivent le son, pas seulement le texte
+        let samples: { remove: () => void } | null = null, lastSent = 0;
+        if (this.hooks.onLevel && p.isAudioSamplingSupported) {
+          try {
+            p.setAudioSamplingEnabled(true);
+            samples = p.addListener("audioSampleUpdate", d => {
+              const now = Date.now();
+              if (now - lastSent < 45) return;
+              lastSent = now;
+              const f = d.channels[0]?.frames ?? [];
+              let sum = 0;
+              for (let k = 0; k < f.length; k++) sum += f[k] * f[k];
+              const rms = f.length ? Math.sqrt(sum / f.length) : 0;
+              this.hooks.onLevel!(Math.min(1, Math.max(0, (rms - 0.012) * 7)));
+            });
+          } catch { samples = null; }
+        }
+        const sub = p.addListener("playbackStatusUpdate", st => {
+          if (st.didJustFinish || gen !== this.gen) { sub.remove(); samples?.remove(); done(); }
+        });
         p.play();
         this.hooks.onEstimate?.(text, p.duration);
       });
