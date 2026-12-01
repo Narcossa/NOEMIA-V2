@@ -1,6 +1,6 @@
 // Service worker minimal : rend NOÉMIA installable et garde l'interface en cache.
 // Les appels /api restent toujours en ligne (rien de personnel n'est mis en cache).
-const CACHE = "noemia-web-v0.7.1";
+const CACHE = "noemia-web-v0.8.0";
 const SHELL = ["./", "style.css", "app.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "avatar/assets/noemia.webp"];
 
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });

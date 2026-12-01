@@ -40,8 +40,22 @@ export type Settings = {
   quiet?: { from: number; to: number };   // heures pleines, ex. 22 → 7
   voice?: string;
   rate?: number;
-  voixNeurale?: string;                   // voix Azure choisie, ou "off"
+  voixNeurale?: string;                   // voix neuronale choisie, ou "off"
+  persona?: Record<string, string>;       // réponses du parcours « Tuto – Aide »
+  onboarding?: { done: boolean; at: string };
 };
+// Parcours « Tuto – Aide » (défini sur le serveur, le même que sur Windows)
+type GuideOption = { value: string; label: string; hint?: string };
+export type GuideStep =
+  | { id: string; kind: "intro"; title: string; say: string; body: string }
+  | { id: string; kind: "choice"; key: string; title: string; say: string; options: GuideOption[]; default: string }
+  | { id: string; kind: "text"; key: string; title: string; say: string; placeholder: string; optional?: boolean }
+  | { id: string; kind: "voice"; title: string; say: string }
+  | { id: string; kind: "permissions"; title: string; say: string; body: string }
+  | { id: string; kind: "tutorial"; title: string; say: string; tips: { icon: string; title: string; body: string; device?: "ios" | "web" }[] }
+  | { id: string; kind: "done"; title: string; say: string; body: string; tryPhrase: string };
+export type Guide = { steps: GuideStep[]; examples: { theme: string; phrases: string[] }[] };
+
 export type Forfait = { model: string; depuis: string; connecteurs?: boolean };
 export type Me = { name: string; accounts: Account[]; settings: Settings; forfait?: Forfait | null; mcp?: boolean; voix?: { id: string; label: string }[] };
 
@@ -71,6 +85,8 @@ export const api = {
   briefing: (kind: "matin" | "soir") => call<Turn>("/api/briefing", { method: "POST", body: JSON.stringify({ kind, tz: timezone() }) }),
   reset: () => call("/api/reset", { method: "POST", body: "{}" }),
   history: (limit = 80) => call<{ role: string; text: string; at: string }[]>(`/api/history?limit=${limit}`),
+  patchSettings: (s: Partial<Settings>) => call<{ settings: Settings }>("/api/settings", { method: "PATCH", body: JSON.stringify(s) }),
+  guide: () => call<Guide>("/api/onboarding"),
   saveSettings: (s: Settings) => call("/api/settings", { method: "PUT", body: JSON.stringify(s) }),
   renameAccount: (id: number, label: string) => call(`/api/accounts/${id}`, { method: "PATCH", body: JSON.stringify({ label }) }),
   removeAccount: (id: number) => call(`/api/accounts/${id}`, { method: "DELETE" }),

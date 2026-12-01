@@ -12,6 +12,7 @@ import { forecast } from "./tools/meteo.ts";
 import { listEvents } from "./tools/calendar.ts";
 import { search } from "./tools/gmail.ts";
 import { registerMcp, newPersonalKey, revokePersonalKey, hasPersonalKey } from "./mcp.ts";
+import { STEPS, EXAMPLES } from "./onboarding.ts";
 import { VOICES, DEFAULT_VOICE, ttsAvailable, prepare, audioOf, TtsError } from "./tts.ts";
 import { connectForfait, disconnectForfait, forfaitOf, resetForfaitSession, ClaudeEngineError } from "./claude.ts";
 import { readFile } from "node:fs/promises";
@@ -114,9 +115,12 @@ app.get("/api/me", async req => {
   const user = one("SELECT name FROM users WHERE id = ?", id)!;
   const settings = JSON.parse(one("SELECT json FROM settings WHERE user_id = ?", id)?.json ?? "{}");
   return { name: user.name, accounts: accountsOf(id), settings, forfait: forfaitOf(id), mcp: hasPersonalKey(id),
-    voix: ttsAvailable() ? Object.entries(VOICES).map(([id, v]) => ({ id, label: v.label })) : [] };
+    voix: VOICES.map(v => ({ id: v.id, label: v.label })) };
 });
 const settingsOf = (id: number) => JSON.parse(one("SELECT json FROM settings WHERE user_id = ?", id)?.json ?? "{}");
+
+// --- Parcours « Tuto – Aide » : étapes et idées de phrases (iPhone et Windows) ---------
+app.get("/api/onboarding", async () => ({ steps: STEPS, examples: EXAMPLES }));
 
 // --- Voix neuronale : une phrase → une adresse audio éphémère ---------------------------
 app.post("/api/tts", async (req, reply) => {

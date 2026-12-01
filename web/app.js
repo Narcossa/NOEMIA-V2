@@ -585,8 +585,141 @@ async function openProfile() {
     el("button", { className: "btn ghost", textContent: me.mcp ? "Créer une nouvelle adresse" : "Créer l'adresse du connecteur", onclick: async () => showKey((await api("/api/mcp-key", { method: "POST", body: "{}" })).url) }));
   body.append(mcpBox);
 
+  group("Tuto et aide");
+  const fromProfile = fn => () => { $("#profile").close(); fn(); };
+  body.append(el("div", { style: "display:flex;gap:8px;flex-wrap:wrap" },
+    el("button", { className: "btn ghost", textContent: "Revoir la prise en main", onclick: fromProfile(() => startOnboarding("tuto")) }),
+    el("button", { className: "btn ghost", textContent: "Refaire mes réglages", onclick: fromProfile(() => startOnboarding(0)) }),
+    el("button", { className: "btn ghost", textContent: "Idées de phrases", onclick: openHelp })));
+
   group("Compte");
   body.append(el("button", { className: "btn danger", textContent: "Déconnexion", onclick: async () => { await api("/api/logout", { method: "POST", body: "{}" }).catch(() => {}); $("#profile").close(); signOut(); } }));
+}
+
+// ---------------------------------------------------------------- parcours « Tuto – Aide »
+// Réglages guidés juste après la connexion, puis prise en main ; relançable depuis le profil.
+// Les étapes viennent du serveur (les mêmes que sur l'iPhone) ; NOÉMIA dit chaque étape à voix haute.
+let guide = null;
+const loadGuide = async () => (guide ??= await api("/api/onboarding"));
+const TIP_ICONS = { mic: "🎙", hand: "✋", keyboard: "⌨️", check: "✅", bolt: "⚡", users: "👥", "device-desktop": "💻", help: "❓" };
+const saveSettingsRemote = patch => api("/api/settings", { method: "PATCH", body: JSON.stringify(patch) }).catch(() => {});
+
+async function startOnboarding(from = 0) {
+  let g, me;
+  try { [g, me] = await Promise.all([loadGuide(), api("/api/me")]); } catch (e) { return showSub(e.message); }
+  const steps = g.steps;
+  const persona = { ...(me.settings.persona || {}) };
+  if (!persona.surnom) persona.surnom = me.name;
+  for (const s of steps) if (s.kind === "choice" && persona[s.key] == null) persona[s.key] = s.default;
+  let i = typeof from === "string" ? Math.max(0, steps.findIndex(s => s.id === from)) : from;
+  const box = $("#onboard");
+  controller?.abort(); ear.abort(); conversation = false; clearCard();
+  document.body.classList.add("onboarding");
+
+  const finish = async thenAsk => {
+    await saveSettingsRemote({ persona, onboarding: { done: true, at: new Date().toISOString() } });
+    speaker.stop(); box.hidden = true; box.innerHTML = ""; document.body.classList.remove("onboarding"); setPhase("repos");
+    if (thenAsk) { conversation = true; ask(thenAsk); }
+    else showSub(`À toi de jouer${persona.surnom ? ", " + persona.surnom : ""}. Touche le micro ou écris-moi.`);
+  };
+  const go = d => { i = Math.min(steps.length - 1, Math.max(0, i + d)); render(); };
+  const option = (label, hint, selected, onclick) =>
+    el("button", { className: "ob-opt" + (selected ? " on" : ""), onclick }, el("b", { textContent: label }), hint ? el("span", { textContent: hint }) : null);
+
+  function render() {
+    const s = steps[i];
+    speaker.stop();
+    box.hidden = false; box.innerHTML = "";
+    box.append(el("div", { className: "ob-progress" }, el("span", { style: `width:${Math.round(((i + 1) / steps.length) * 100)}%` })),
+      el("div", { className: "eyebrow", textContent: `Tuto et réglages · ${i + 1}/${steps.length}` }),
+      el("h2", { textContent: s.title }));
+    const c = el("div", { className: "ob-content" });
+    box.append(c);
+
+    if (s.kind === "intro" || s.kind === "permissions") c.append(el("p", { textContent: s.body }));
+    if (s.kind === "choice") {
+      const opts = el("div", { className: "ob-opts" });
+      const draw = () => { opts.innerHTML = ""; for (const o of s.options) opts.append(option(o.label, o.hint, persona[s.key] === o.value, () => { persona[s.key] = o.value; draw(); })); };
+      draw(); c.append(opts);
+    }
+    if (s.kind === "text") {
+      const field = s.key === "surnom" ? el("input", { value: persona[s.key] ?? "", placeholder: s.placeholder })
+        : el("textarea", { value: persona[s.key] ?? "", placeholder: s.placeholder, rows: 3 });
+      field.oninput = () => { persona[s.key] = field.value.trim(); };
+      field.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); go(1); } };
+      c.append(field);
+      if (s.optional) c.append(el("p", { className: "note", textContent: "Facultatif : tu peux passer cette question." }));
+      setTimeout(() => field.focus(), 50);
+    }
+    if (s.kind === "voice") {
+      const opts = el("div", { className: "ob-opts" });
+      const cur = () => me.settings.voixNeurale ?? me.voix[0]?.id;
+      const draw = () => {
+        opts.innerHTML = "";
+        for (const v of [...me.voix, { id: "off", label: "Voix de Windows (hors ligne)" }])
+          opts.append(option(v.label, null, cur() === v.id, async () => {
+            me.settings.voixNeurale = v.id; neural = v.id !== "off"; draw();
+            await saveSettingsRemote({ voixNeurale: v.id });
+            speaker.sayNow("Bonjour, je suis NOÉMIA. Cette voix te plaît ?").then(() => setPhase("repos"));
+          }));
+      };
+      if (me.voix.length) { draw(); c.append(opts); }
+      else c.append(el("p", { className: "note", textContent: "La voix neuronale n'est pas encore activée sur le serveur : j'utilise pour l'instant les voix de Windows (réglables dans le profil)." }));
+      const rate = el("input", { type: "range", min: 0.8, max: 1.2, step: 0.05, value: me.settings.rate ?? settings.vitesse ?? 1 });
+      rate.onchange = async () => {
+        const r = Number(rate.value); settings.vitesse = r; saveSettings(); me.settings.rate = r;
+        await saveSettingsRemote({ rate: r });
+        speaker.sayNow("Je parle à cette vitesse.").then(() => setPhase("repos"));
+      };
+      c.append(el("label", { className: "ob-rate" }, el("span", { textContent: "Plus lente" }), rate, el("span", { textContent: "Plus rapide" })));
+    }
+    if (s.kind === "permissions") {
+      const state = el("p", { className: "note" });
+      c.append(el("div", { className: "ob-opts" },
+        option("Autoriser le micro", "Pour que je t'entende", false, async () => {
+          try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(t => t.stop()); state.textContent = "Micro autorisé."; }
+          catch { state.textContent = "Micro refusé : clique sur l'icône à gauche de la barre d'adresse pour l'autoriser."; }
+        }),
+        option("Autoriser la position", "Pour la météo et les trajets", false, async () => { position = null; state.textContent = (await device()).lieu ? "Position autorisée." : "Position refusée ou indisponible."; })),
+        state);
+    }
+    if (s.kind === "tutorial") {
+      const grid = el("div", { className: "ob-tips" });
+      for (const t of s.tips.filter(t => t.device !== "ios"))
+        grid.append(el("div", { className: "ob-tip" }, el("i", { textContent: TIP_ICONS[t.icon] ?? "•" }), el("b", { textContent: t.title }), el("span", { textContent: t.body })));
+      c.append(grid);
+    }
+    if (s.kind === "done") {
+      c.append(el("p", { textContent: s.body }),
+        el("button", { className: "btn", textContent: `Essayer : « ${s.tryPhrase} »`, onclick: () => finish(s.tryPhrase) }));
+    }
+
+    const nav = el("div", { className: "ob-nav" });
+    nav.append(i > 0 ? el("button", { className: "btn ghost", textContent: "Précédent", onclick: () => go(-1) }) : el("span"));
+    nav.append(el("button", { className: "link", textContent: s.kind === "done" ? "Terminer" : "Passer le tuto", onclick: () => finish() }));
+    if (s.kind !== "done") nav.append(el("button", { className: "btn", textContent: i === 0 ? "Commencer" : "Suivant", onclick: () => go(1) }));
+    box.append(nav);
+    speaker.sayNow(s.say).then(() => setPhase("repos"));
+  }
+  render();
+}
+
+// Idées de phrases, cliquables
+async function openHelp() {
+  const body = $("#profile-body");
+  if (!$("#profile").open) $("#profile").showModal();
+  body.innerHTML = "<p class='note'>Chargement…</p>";
+  let g;
+  try { g = await loadGuide(); } catch (e) { body.innerHTML = ""; body.append(el("p", { className: "note", textContent: e.message })); return; }
+  body.innerHTML = "";
+  body.append(el("p", { className: "note", textContent: "Touche une phrase pour me la dire, ou inspire-t'en : parle-moi naturellement, je comprends les variantes." }),
+    el("button", { className: "btn ghost", textContent: "← Retour au profil", onclick: openProfile }));
+  for (const t of g.examples) {
+    body.append(el("div", { className: "group", textContent: t.theme }));
+    const list = el("div", { className: "ob-phrases" });
+    for (const p of t.phrases) list.append(el("button", { className: "chip", textContent: `« ${p} »`, onclick: () => { $("#profile").close(); conversation = true; ask(p); } }));
+    body.append(list);
+  }
 }
 
 // ---------------------------------------------------------------- démarrage
@@ -601,7 +734,8 @@ async function boot() {
   try {
     const me = await api("/api/me");
     neural = (me.voix?.length ?? 0) > 0 && me.settings?.voixNeurale !== "off";
-    showSub(`Bonjour ${me.name}. Touche le micro ou écris-moi.`);
+    if (!me.settings?.onboarding?.done && startAction !== "reunion") startOnboarding(0);
+    else showSub(`Bonjour ${me.settings?.persona?.surnom || me.name}. Touche le micro ou écris-moi.`);
     const h = await api("/api/history?limit=30");
     for (const x of h.reverse()) thread.push({ who: x.role === "toi" ? "toi" : x.role === "action" ? "action" : "noemia", text: x.text, at: new Date(x.at.replace(" ", "T") + "Z").getTime() });
     renderThread();

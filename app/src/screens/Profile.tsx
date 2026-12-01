@@ -3,17 +3,17 @@ import { useEffect, useState } from "react";
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { api, linkGoogleAccount, type Me, type Settings } from "../api";
+import { api, linkGoogleAccount, type Guide, type Me, type Settings } from "../api";
 import { frenchVoices, say, type VoiceInfo } from "../voice";
 import { DEFAULTS, reschedule } from "../notifications";
 import { currentPermissions, requestAll, type Permissions } from "../device";
 import type { Palette } from "../theme";
 
-type Props = { visible: boolean; onClose: (s?: Settings) => void; onSignedOut: () => void; c: Palette };
+type Props = { visible: boolean; onClose: (s?: Settings) => void; onSignedOut: () => void; c: Palette; onGuide: (from: string | number) => void; onAsk: (text: string) => void };
 
 const hh = (h: number, m = 0) => `${h} h${m ? String(m).padStart(2, "0") : ""}`;
 
-export function Profile({ visible, onClose, onSignedOut, c }: Props) {
+export function Profile({ visible, onClose, onSignedOut, c, onGuide, onAsk }: Props) {
   const insets = useSafeAreaInsets();
   const [me, setMe] = useState<Me | null>(null);
   const [voices, setVoices] = useState<VoiceInfo[]>([]);
@@ -25,6 +25,7 @@ export function Profile({ visible, onClose, onSignedOut, c }: Props) {
   const [claudeModel, setClaudeModel] = useState<"sonnet" | "opus">("sonnet");
   const [linking, setLinking] = useState(false);
   const [mcpUrl, setMcpUrl] = useState("");
+  const [examples, setExamples] = useState<Guide["examples"] | null>(null);
 
   const load = async () => {
     try {
@@ -36,7 +37,7 @@ export function Profile({ visible, onClose, onSignedOut, c }: Props) {
       setError("");
     } catch (e: any) { setError(e.message); }
   };
-  useEffect(() => { if (visible) { load(); setHistory(null); setMcpUrl(""); } }, [visible]);
+  useEffect(() => { if (visible) { load(); setHistory(null); setMcpUrl(""); setExamples(null); } }, [visible]);
 
   const update = (patch: Settings) => setSettings(s => ({ ...s, ...patch }));
 
@@ -188,6 +189,22 @@ export function Profile({ visible, onClose, onSignedOut, c }: Props) {
           <Row onPress={() => api.reset().then(() => Alert.alert("C'est fait", "NOÉMIA repart d'une conversation neuve. Ses souvenirs sont conservés."))}>
             <T>Nouvelle conversation</T>
           </Row>
+
+          <Group title="Tuto et aide" />
+          <Row onPress={async () => { await api.saveSettings(settings).catch(() => {}); onGuide("tuto"); }}><T>Revoir la prise en main</T></Row>
+          <Row onPress={async () => { await api.saveSettings(settings).catch(() => {}); onGuide(0); }}><T>Refaire mes réglages (ton, vocabulaire, voix…)</T></Row>
+          {examples === null ? (
+            <Row onPress={() => api.guide().then(g => setExamples(g.examples)).catch(err => setError(err.message))}><T>Idées de phrases</T></Row>
+          ) : examples.map(ex => (
+            <View key={ex.theme} style={{ marginTop: 10 }}>
+              <T muted>{ex.theme}</T>
+              {ex.phrases.map(p => (
+                <Pressable key={p} onPress={() => onAsk(p)} style={[st.row, { borderColor: c.line }]} accessibilityRole="button">
+                  <Text style={{ color: c.halo, fontSize: 15 }}>« {p} »</Text>
+                </Pressable>
+              ))}
+            </View>
+          ))}
 
           <Group title="Compte" />
           <Row onPress={() => Alert.alert("Se déconnecter ?", "Tu devras te reconnecter avec Google.", [

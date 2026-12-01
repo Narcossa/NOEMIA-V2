@@ -25,7 +25,7 @@ import { Composer } from "../components/Composer";
 import { Thread, type ThreadItem } from "../components/Thread";
 import { MeetingMode } from "../components/Meeting";
 
-type Props = { greeting?: string; onSignedOut: () => void };
+type Props = { greeting?: string; firstAsk?: string; onSignedOut: () => void; onGuide: (from: string | number) => void };
 
 const GOODBYE = /\b(au revoir|à plus|a plus|bonne nuit|merci c'est tout|c'est tout merci|ce sera tout|rien d'autre|c'est bon merci|tu peux te reposer)\b/i;
 
@@ -39,7 +39,7 @@ const STATUS: Record<string, string> = {
   taches_lister: "Je regarde tes listes.", contacts_chercher: "Je cherche le contact.", memoire_chercher: "Je fouille dans ma mémoire.",
 };
 
-export function Companion({ greeting, onSignedOut }: Props) {
+export function Companion({ greeting, firstAsk, onSignedOut, onGuide }: Props) {
   const { c, mode } = useDaylight();
   const insets = useSafeAreaInsets();
   const avatar = useRef<AvatarHandle>(null);
@@ -300,7 +300,9 @@ export function Companion({ greeting, onSignedOut }: Props) {
 
   useEffect(() => {
     if (!ready) return;
-    if (greeting) sayLocal(greeting);
+    // Sortie du parcours « Tuto – Aide » par « Essayer : … » : on enchaîne directement
+    if (firstAsk) { conversation.current = true; setInConversation(true); ask(firstAsk); }
+    else if (greeting) sayLocal(greeting);
     else setSubtitle({ who: "noemia", text: "Touche le bouton pour me parler." });
   }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -497,7 +499,9 @@ export function Companion({ greeting, onSignedOut }: Props) {
       }} />
 
       <Profile visible={profileOpen} onClose={(s?: Settings) => { setProfileOpen(false); if (s) settings.current = s; }}
-        onSignedOut={onSignedOut} c={c} />
+        onSignedOut={onSignedOut} c={c}
+        onGuide={from => { setProfileOpen(false); onGuide(from); }}
+        onAsk={text => { setProfileOpen(false); conversation.current = true; setInConversation(true); ask(text); }} />
     </View>
   );
 }

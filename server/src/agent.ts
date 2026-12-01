@@ -8,6 +8,7 @@ import { accountsOf } from "./google.ts";
 import { recentMemories } from "./tools/memory.ts";
 import { DEFS, runTool } from "./tools/registry.ts";
 import { claudeTurn, ClaudeEngineError } from "./claude.ts";
+import { personaBlock } from "./onboarding.ts";
 import type { Card, Ctx, PhoneAction } from "./tools/types.ts";
 
 const client = new Anthropic();
@@ -54,7 +55,8 @@ function profileBlock(userId: number) {
   const user = one("SELECT name FROM users WHERE id = ?", userId);
   const accounts = accountsOf(userId).map(a => `${a.label} (${a.email})${a.is_primary ? ", principal" : ""}`).join(" ; ");
   const mem = recentMemories(userId).map(m => `- ${m.text}`).join("\n");
-  return `Utilisateur : ${user?.name ?? "inconnu"}.\nComptes Google connectés : ${accounts || "aucun"}.\n\nCe que tu sais déjà :\n${mem || "(rien pour l'instant)"}`;
+  const persona = personaBlock(JSON.parse(one("SELECT json FROM settings WHERE user_id = ?", userId)?.json ?? "{}").persona);
+  return `Utilisateur : ${user?.name ?? "inconnu"}.\nComptes Google connectés : ${accounts || "aucun"}.${persona ? `\n\n${persona}` : ""}\n\nCe que tu sais déjà :\n${mem || "(rien pour l'instant)"}`;
 }
 
 const IDLE_RESET_MS = 45 * 60_000;

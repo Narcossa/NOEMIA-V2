@@ -5,10 +5,10 @@
 //    ajoutés dans claude.ai (Notion, Drive, Canva…), qu'un jeton setup-token ne charge pas.
 // Ses outils lui arrivent par le serveur MCP de NOÉMIA ; ceux de Claude Code (fichiers, terminal…) sont désactivés.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { config } from "./config.ts";
-import { one, run } from "./db.ts";
+import { all, one, run } from "./db.ts";
 import { decrypt, encrypt } from "./crypto.ts";
 import { closeTurn, openTurn } from "./mcp.ts";
 import type { Ctx } from "./tools/types.ts";
@@ -24,6 +24,26 @@ run(`CREATE TABLE IF NOT EXISTS claude_accounts (
 
 const CLAUDE_BIN = process.env.CLAUDE_BIN ?? "claude";
 const IDLE_RESET_MS = 45 * 60_000;
+
+// Connecteurs claude.ai du quotidien : les autres sont masqués à NOÉMIA. Charger les 32 connecteurs
+// (546 outils) retardait le premier mot de 13 s et alourdissait chaque échange.
+const DAILY = /^claude\.ai (Google (Calendar|Drive|Docs|Sheets)|Gmail|ToDoNOEM|Notion|Trello|AccuWeather|Spotify|Uber)/;
+run(`CREATE TABLE IF NOT EXISTS claude_connectors (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  PRIMARY KEY (user_id, name)
+)`);
+// Réglages passés à Claude Code : refuse les connecteurs déjà vus qui ne sont pas du quotidien
+function connectorSettings(userId: number): string {
+  const denied = (all("SELECT name FROM claude_connectors WHERE user_id = ?", userId) as { name: string }[])
+    .map(r => r.name).filter(n => n.startsWith("claude.ai ") && !DAILY.test(n));
+  const file = join(dirOf(userId), "noemia-settings.json");
+  writeFileSync(file, JSON.stringify({ deniedMcpServers: denied.map(serverName => ({ serverName })) }));
+  return file;
+}
+const rememberConnectors = (userId: number, names: string[]) => {
+  for (const n of names) run("INSERT OR IGNORE INTO claude_connectors (user_id, name) VALUES (?, ?)", userId, n);
+};
 
 export class ClaudeEngineError extends Error {}
 
@@ -121,6 +141,7 @@ export async function claudeTurn(ctx: Ctx, prompt: string, system: string, onTex
     "--model", String(row.model),
     "--tools", "",                                   // pas de terminal ni de fichiers
     "--mcp-config", mcp,
+    ...(login ? ["--settings", connectorSettings(ctx.userId)] : []),
     // Connecteurs : leurs noms d'outils varient, on autorise donc tout ce qui reste (aucun outil Claude Code n'est chargé)
     ...(login ? ["--permission-mode", "bypassPermissions"] : ["--strict-mcp-config", "--allowedTools", "mcp__noemia__*"]),
     "--system-prompt", login ? system + CONNECTOR_RULES : system,
@@ -130,7 +151,10 @@ export async function claudeTurn(ctx: Ctx, prompt: string, system: string, onTex
   let sessionId: string | null = null, failed: string | null = null;
   try {
     await runClaude(token, ctx.userId, args, o => {
-      if (o.type === "system" && o.session_id) sessionId = o.session_id;
+      if (o.type === "system" && o.session_id) {
+        sessionId = o.session_id;
+        if (login && Array.isArray(o.mcp_servers)) rememberConnectors(ctx.userId, o.mcp_servers.map((m: any) => String(m.name)));
+      }
       else if (o.type === "stream_event" && o.event?.type === "content_block_delta" && o.event.delta?.type === "text_delta") onText(o.event.delta.text);
       else if (o.type === "stream_event" && o.event?.type === "content_block_start" && o.event.content_block?.type === "tool_use")
         emit({ type: "status", tool: String(o.event.content_block.name).replace(/^mcp__(noemia__)?/, "") });
