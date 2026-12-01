@@ -46,7 +46,14 @@ function runClaude(token: string | null, userId: number, args: string[], onLine:
   const dir = dirOf(userId);
   mkdirSync(dir, { recursive: true });
   const env: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CONFIG_DIR: dir, HOME: dir, DISABLE_AUTOUPDATER: "1" };
-  if (token) env.CLAUDE_CODE_OAUTH_TOKEN = token; else delete env.CLAUDE_CODE_OAUTH_TOKEN;
+  if (token) env.CLAUDE_CODE_OAUTH_TOKEN = token;
+  else {
+    delete env.CLAUDE_CODE_OAUTH_TOKEN;
+    // Connexion claude.ai : en mode -p, Claude Code n'attend pas ses connecteurs avant de répondre
+    // (0 outil chargé) ; on lui demande d'attendre qu'ils soient connectés.
+    env.ENABLE_CLAUDEAI_MCP_SERVERS = "true";
+    env.MCP_CONNECTION_NONBLOCKING = "false";
+  }
   delete env.ANTHROPIC_API_KEY;            // sinon Claude Code facturerait la clé API au lieu du forfait
   delete env.ANTHROPIC_MODEL;
   return new Promise((resolve, reject) => {
